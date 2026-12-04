@@ -87,7 +87,7 @@ table.lg{width:100%;border-collapse:collapse;font-size:14px}table.lg td,table.lg
 </section>
 
 <section id="app" hidden>
-  <nav class="tabs"><button data-tab="works" aria-pressed="true">কাজ</button><button data-tab="shows" aria-pressed="false">প্রদর্শনী</button><button data-tab="inq" aria-pressed="false">জিজ্ঞাসা</button><button data-tab="client" aria-pressed="false">ক্লায়েন্ট লিংক</button><button data-tab="subs" aria-pressed="false">সাবস্ক্রাইবার</button><button data-tab="profile" aria-pressed="false">পরিচিতি ও সিভি</button><button data-tab="journal" aria-pressed="false">জার্নাল</button><button data-tab="books" aria-pressed="false">স্কেচখাতা</button><button data-tab="ledger" aria-pressed="false">হিসাব</button></nav>
+  <nav class="tabs"><button data-tab="works" aria-pressed="true">কাজ</button><button data-tab="shows" aria-pressed="false">প্রদর্শনী</button><button data-tab="inq" aria-pressed="false">জিজ্ঞাসা</button><button data-tab="client" aria-pressed="false">ক্লায়েন্ট লিংক</button><button data-tab="subs" aria-pressed="false">সাবস্ক্রাইবার</button><button data-tab="profile" aria-pressed="false">পরিচিতি ও সিভি</button><button data-tab="journal" aria-pressed="false">জার্নাল</button><button data-tab="books" aria-pressed="false">স্কেচখাতা</button><button data-tab="ledger" aria-pressed="false">হিসাব</button><button data-tab="visits" aria-pressed="false">ভিজিটর</button></nav>
 
   <div data-pane="works">
     <div class="row" style="margin-bottom:10px"><input id="q" placeholder="নাম বা ইনভেন্টরি দিয়ে খুঁজুন"><select id="fStatus"><option value="">সব</option><option value="nosize">মাপ নেই</option><option value="available">উপলব্ধ</option><option value="sold">বিক্রিত</option><option value="draft">অপ্রকাশিত</option></select><button id="newWork">+ নতুন কাজ</button></div>
@@ -137,6 +137,7 @@ table.lg{width:100%;border-collapse:collapse;font-size:14px}table.lg td,table.lg
     <div id="bidPanel" class="panel" hidden></div>
   </div>
   <div data-pane="subs" hidden><div id="subs" class="list"></div></div>
+  <div data-pane="visits" hidden><div id="visits" class="panel"></div></div>
   <div data-pane="profile" hidden><div id="profile" class="panel"></div></div>
   <div data-pane="books" hidden>
     <p class="s">প্রতিটি খাতা সাইটে বইয়ের মতো পাতা উল্টে দেখা যায় (/sketchbooks/)। কোনো পাতা লুকাতে তার নিচের বাক্সটা খালি করুন। নতুন পাতা দিলে খাতার শেষে যোগ হবে।</p>
@@ -250,7 +251,7 @@ async function onSession(session) {
 document.querySelectorAll("nav.tabs button").forEach((b) => (b.onclick = () => {
   document.querySelectorAll("nav.tabs button").forEach((x) => x.setAttribute("aria-pressed", x === b));
   document.querySelectorAll("[data-pane]").forEach((p) => (p.hidden = p.dataset.pane !== b.dataset.tab));
-  ({ shows: loadShows, inq: loadInq, client: loadClient, subs: loadSubs, profile: loadProfile, journal: loadPosts, books: loadBooks, ledger: loadLedger })[b.dataset.tab]?.();
+  ({ shows: loadShows, inq: loadInq, client: loadClient, subs: loadSubs, profile: loadProfile, journal: loadPosts, books: loadBooks, ledger: loadLedger, visits: loadVisits })[b.dataset.tab]?.();
 }));
 
 async function load() {
@@ -754,6 +755,36 @@ $("#newBook").onclick = async () => {
 async function loadSubs() {
   const { data } = await sb.from("subscribers").select("*").order("created_at", { ascending: false });
   $("#subs").innerHTML = `<p>${(data || []).length} জন সাবস্ক্রাইবার</p>` + (data || []).map((s) => `<div class="s mono">${esc(s.email)} · ${s.lang}</div>`).join("");
+}
+
+// ভিজিটর: website visitor counter (migration 014). Daily totals per page; no personal data is kept.
+async function loadVisits() {
+  const el = $("#visits"); el.innerHTML = "<p>লোড হচ্ছে…</p>";
+  const { data, error } = await sb.from("page_views").select("day,path,views,visitors").order("day", { ascending: false }).limit(20000);
+  if (error) { el.innerHTML = `<p>ভিজিটরের হিসাব আনা যায়নি: ${esc(error.message)}। ডেটাবেস আপডেট (supabase/014_page_views.sql) চালানো না হলে এটা দেখাবে।</p>`; return; }
+  const rows = data || [], n = (x) => Number(x).toLocaleString("bn-BD");
+  const dhaka = (d) => new Date(d.getTime() + 6 * 3600e3).toISOString().slice(0, 10);
+  const today = dhaka(new Date()), since = dhaka(new Date(Date.now() - 29 * 86400e3)), since7 = dhaka(new Date(Date.now() - 6 * 86400e3));
+  const sum = (f, k = "views") => rows.filter(f).reduce((a, r) => a + Number(r[k]), 0);
+  const byDay = {}, byPath = {};
+  rows.filter((r) => r.day >= since).forEach((r) => { byDay[r.day] = (byDay[r.day] || 0) + Number(r.views); byPath[r.path] = (byPath[r.path] || 0) + Number(r.views); });
+  const days = [...Array(30)].map((_, i) => dhaka(new Date(Date.now() - (29 - i) * 86400e3)));
+  const max = Math.max(1, ...days.map((d) => byDay[d] || 0));
+  const top = Object.entries(byPath).sort((a, b) => b[1] - a[1]).slice(0, 20);
+  el.innerHTML = `<strong>ওয়েবসাইটে কতজন এসেছেন</strong>
+    <div class="row" style="gap:18px">
+      <div><div class="s">মোট দর্শক (নতুন ডিভাইস)</div><b style="font-size:22px">${n(sum(() => true, "visitors"))}</b></div>
+      <div><div class="s">মোট পাতা দেখা</div><b style="font-size:22px">${n(sum(() => true))}</b></div>
+      <div><div class="s">আজ</div><b style="font-size:22px">${n(sum((r) => r.day === today))}</b></div>
+      <div><div class="s">গত ৭ দিন</div><b style="font-size:22px">${n(sum((r) => r.day >= since7))}</b></div>
+      <div><div class="s">গত ৩০ দিন</div><b style="font-size:22px">${n(sum((r) => r.day >= since))}</b></div>
+    </div>
+    <div><div class="s">গত ৩০ দিনে প্রতিদিন কতবার দেখা হয়েছে</div>
+      <div style="display:flex;align-items:flex-end;gap:2px;height:120px;margin-top:6px">${days.map((d) => `<div title="${d}: ${byDay[d] || 0}" style="flex:1;background:var(--ink);opacity:${d === today ? 1 : .7};height:${Math.max(2, ((byDay[d] || 0) / max) * 100)}%"></div>`).join("")}</div>
+      <div class="s" style="display:flex;justify-content:space-between"><span>${days[0]}</span><span>আজ</span></div></div>
+    <div><div class="s">গত ৩০ দিনে সবচেয়ে বেশি দেখা পাতা</div>
+      ${top.map(([p, v]) => `<div class="s mono" style="display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:4px 0"><a href="${esc(p)}" target="_blank" rel="noopener">${esc(p)}</a><span>${n(v)}</span></div>`).join("") || "<p class=\"s\">এখনো কোনো ভিজিট নেই।</p>"}</div>
+    <p class="s">ওয়েবসাইটের নিচে (ফুটারে) সবাই মোট দর্শক ও পাতা দেখার সংখ্যা দেখতে পায়। কারও নাম, আইপি বা ডিভাইসের তথ্য রাখা হয় না, শুধু প্রতিদিন কোন পাতা কতবার দেখা হলো।</p>`;
 }
 
 // হিসাব (accounts) ------------------------------------------------------------------
