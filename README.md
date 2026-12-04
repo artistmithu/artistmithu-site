@@ -30,3 +30,6 @@ The studio panel has a private "হিসাব" tab: monthly income and spendin
 ## Login
 The admin login keeps the session in the browser (refreshed automatically), so each device stays logged in until "লগআউট". Options: Google, an emailed login link (the address is remembered on the device), or password.
 To turn on Google: create an OAuth client (Web) in Google Cloud Console with the redirect URI `https://msbgnvltxoxrnvuriiez.supabase.co/auth/v1/callback`, then paste its Client ID and secret in Supabase → Authentication → Sign In / Providers → Google. In Supabase → Authentication → URL Configuration, add `https://artistmithu.com/admin/` to Redirect URLs. A Google account with the same email as the admin user links to it automatically.
+
+## Visitor counter
+Every public page adds one view through the `count_view` database function, and the footer shows the running totals ("এ পর্যন্ত N জন দর্শক · M বার দেখা হয়েছে · আজ X বার"). The studio panel's "ভিজিটর" tab shows today, last 7 and 30 days, a daily chart and the most-viewed pages. Only daily totals per page are stored (no IP, cookie id or device details); a "visitor" is a browser that has not been to the site before. Bots and link previews are skipped. Run `supabase/014_page_views.sql` once in the SQL editor; until then the footer simply shows nothing.

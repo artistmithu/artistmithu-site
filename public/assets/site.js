@@ -1,4 +1,4 @@
-// Front-end behaviour: language toggle, filters, shortlist, enquiries, client rooms, PWA.
+// Front-end behaviour: language toggle, filters, shortlist, enquiries, client rooms, visitor counter, PWA.
 (() => {
   const { url, key, wa } = window.CFG;
   const root = document.documentElement;
@@ -259,6 +259,25 @@
     const h = location.hash.match(/^#p(\d+)$/);
     go(h ? +h[1] - 1 : 0, false);
   }
+
+  // Visitor counter: adds this page view and shows the running totals in the footer.
+  // Nothing personal is sent: just the page path and whether this browser has been here before.
+  (async () => {
+    const ua = navigator.userAgent || "";
+    if (navigator.webdriver || /bot|crawl|spider|slurp|preview|facebookexternalhit|lighthouse/i.test(ua)) return;
+    const isNew = !store.get("seen", false);
+    try {
+      const r = await rest("rpc/count_view", { method: "POST", body: JSON.stringify({ p_path: location.pathname, p_new: isNew }) });
+      if (!r.ok) return;
+      store.set("seen", true);
+      const d = await r.json(), el = document.getElementById("visits");
+      if (!el || !d || !d.views) return;
+      const en = (n) => Number(n).toLocaleString("en-US"), bnN = (n) => Number(n).toLocaleString("bn-BD");
+      el.innerHTML = `<span lang="en">${en(d.visitors)} visitors · ${en(d.views)} page views · ${en(d.today)} today</span>`
+        + `<span lang="bn">এ পর্যন্ত ${bnN(d.visitors)} জন দর্শক · ${bnN(d.views)} বার দেখা হয়েছে · আজ ${bnN(d.today)} বার</span>`;
+      el.hidden = false;
+    } catch {}
+  })();
 
   // PWA: installable on phones
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
