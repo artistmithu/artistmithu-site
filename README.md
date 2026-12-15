@@ -33,3 +33,9 @@ To turn on Google: create an OAuth client (Web) in Google Cloud Console with the
 
 ## Visitor counter
 Every public page adds one view through the `count_view` database function, and the footer shows the running totals ("এ পর্যন্ত N জন দর্শক · M বার দেখা হয়েছে · আজ X বার"). The studio panel's "ভিজিটর" tab shows today, last 7 and 30 days, a daily chart and the most-viewed pages. Only daily totals per page are stored (no IP, cookie id or device details); a "visitor" is a browser that has not been to the site before. Bots and link previews are skipped. Run `supabase/014_page_views.sql` once in the SQL editor; until then the footer simply shows nothing.
+
+## 3D show (/3d/)
+`gallery3d/basilica.html` is a three.js page: a dark, candle-lit basilica that walks the visitor in slowly and stops at each work.
+`build.mjs` fills it with up to 17 works that have a photo (featured first, then newest; prints and self-portraits left out) and writes `dist/3d/index.html`.
+Each work's size on the wall comes from its height and width in cm. The Shows page gets a button to it, and `/3d/` goes in the sitemap.
+With fewer than 3 such works the page is not built.

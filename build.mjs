@@ -1,7 +1,7 @@
 // Static site generator for artistmithu.com.
 // Reads the catalogue from Supabase at build time and writes plain HTML to ./dist.
 // Cloudflare Pages: build command `npm run build`, output directory `dist`.
-import { mkdir, writeFile, cp, rm } from "node:fs/promises";
+import { mkdir, writeFile, cp, rm, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://msbgnvltxoxrnvuriiez.supabase.co";
@@ -429,6 +429,7 @@ files["shows/index.html"] = page({
   path: "/shows/",
   body: `<div class="wrap"><h1 class="page-title">${bi(["Shows", "প্রদর্শনী"])}</h1>
   <p class="lead">${bi(["Since 2013 Mithu has opened his solo shows on the web first. Each show keeps its statement, works and video.", "২০১৩ সাল থেকে মিঠু তাঁর একক প্রদর্শনী প্রথমে ওয়েবে খুলে আসছেন। প্রতিটি শো-তে আছে তার বক্তব্য, কাজ ও ভিডিও।"])}</p>
+  ${works.filter((w) => w.images[0] && !isSelf(w) && w.kind !== "print").length >= 3 ? `<p><a class="btn" href="/3d/">${bi(["Walk through the 3D show", "৩ডি প্রদর্শনী ঘুরে দেখুন"])}</a></p>` : ""}
   <nav class="jump"><a href="#solo">${bi(["Solo exhibitions and web shows", "একক প্রদর্শনী ও ওয়েব শো"])}</a>${groupShows.length ? `<a href="#group">${bi(["Group exhibitions", "যৌথ প্রদর্শনী"])}</a>` : ""}</nav>
   <section class="wgroup" id="solo"><header><h2>${bi(["Solo exhibitions and web shows", "একক প্রদর্শনী ও ওয়েব শো"])}</h2><span class="note">${soloShows.length}</span></header>
   ${soloShows.length ? Object.entries(yearsOf(soloShows)).sort(([a], [b]) => b.localeCompare(a)).map(([y, l]) => `<h3 class="mono-year">${y}</h3><div class="shows">${l.map(showCard).join("")}</div>`).join("") : `<p class="note">${bi(["The show archive is being added.", "প্রদর্শনীর আর্কাইভ যোগ করা হচ্ছে।"])}</p>`}</section>
@@ -484,7 +485,19 @@ for (const w of works) {
   if (inShows.length && files[f]) files[f] = files[f].replace("<!--SHOWS-->", `<dt>${bi(["Shown in", "প্রদর্শিত"])}</dt><dd>${inShows.map((e) => `<a href="/shows/${e.slug}/">${esc(e.title)}</a>`).join(", ")}</dd>`);
 }
 
-const urls = ["/", "/works/", "/chapters/", "/shows/", "/videos/", ...shows.map((e) => `/shows/${e.slug}/`), "/about/", "/cv/", "/contact/", ...(posts.length ? ["/journal/", ...posts.map((p) => `/journal/${p.slug}/`)] : []), ...chaptersShown().map((s) => `/chapters/${s.slug}/`), ...(booksShown().length ? ["/sketchbooks/", ...booksShown().map((b) => `/sketchbooks/${b.slug}/`)] : []), ...works.map((w) => `/works/${w.slug}/`)];
+// 3D show: a candle-lit basilica the visitor is walked through, stopping at each work.
+// Up to 17 works with a photo: featured first, then the newest; prints and self-portraits stay out.
+const gallery = works.filter((w) => w.images[0] && !isSelf(w) && w.kind !== "print")
+  .sort((a, b) => ((b.featured ? 1 : 0) - (a.featured ? 1 : 0)) || ((b.year || 0) - (a.year || 0)) || ((a.sort ?? 0) - (b.sort ?? 0)))
+  .slice(0, 17)
+  .map((w) => { const i = w.images[0]; return { t: w.title_bn || w.title_en, m: w.medium || "", y: w.year || 0, h: +w.height_cm || 0, w: +w.width_cm || 0, a: i.width && i.height ? +(i.width / i.height).toFixed(3) : 0, u: img(i.path), s: w.slug }; });
+const has3d = gallery.length >= 3;
+if (has3d) {
+  const tpl = await readFile("gallery3d/basilica.html", "utf8");
+  files["3d/index.html"] = tpl.replaceAll("__SITE__", SITE).replace("__WORKS__", () => JSON.stringify(gallery).replace(/</g, "\\u003c"));
+}
+
+const urls = ["/", "/works/", "/chapters/", "/shows/", ...(has3d ? ["/3d/"] : []), "/videos/", ...shows.map((e) => `/shows/${e.slug}/`), "/about/", "/cv/", "/contact/", ...(posts.length ? ["/journal/", ...posts.map((p) => `/journal/${p.slug}/`)] : []), ...chaptersShown().map((s) => `/chapters/${s.slug}/`), ...(booksShown().length ? ["/sketchbooks/", ...booksShown().map((b) => `/sketchbooks/${b.slug}/`)] : []), ...works.map((w) => `/works/${w.slug}/`)];
 files["sitemap.xml"] = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${SITE}${u}</loc></url>`).join("")}</urlset>`;
 files["robots.txt"] = `User-agent: *\nDisallow: /admin/\nDisallow: /c/\nSitemap: ${SITE}/sitemap.xml\n`;
 // Old WordPress URLs -> new pages
