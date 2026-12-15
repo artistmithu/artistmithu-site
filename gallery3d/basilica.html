@@ -44,7 +44,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 <div id="intro"><div><h1>__TITLE__</h1><p>__SUB__</p><small id="load">গ্যালারি সাজানো হচ্ছে…</small></div></div>
 <div id="cap"><div class="n" id="cn"></div><h2 id="ct"></h2><p id="cp"></p><a id="cl" href="/works/">কাজটির পাতা দেখুন →</a></div>
 <div id="bar"><button id="prev">‹ আগের</button><button id="play">থামুন</button><button id="next">পরের ›</button><button id="lt" aria-expanded="false">আলো</button></div>
-<div id="lights" hidden><label>ছবির আলো <input id="lp" type="range" min="60" max="130" value="100"></label><label>ঘরের আলো <input id="lr" type="range" min="40" max="160" value="100"></label><small>মাউস স্ক্রল করে সামনে-পিছনে যান, পর্দার ডানে বা বামে ক্লিক করে পরের বা আগের ছবিতে যান।</small></div>
+<div id="lights" hidden><label>ছবির আলো <input id="lp" type="range" min="60" max="130" value="100"></label><label>ঘরের আলো <input id="lr" type="range" min="40" max="160" value="100"></label><small>ছবিতে ক্লিক করলে ধীরে ধীরে সেই ছবির কাছে যাবেন। মেঝেতে ক্লিক করে করে নিজের মতো হাঁটুন। মাউস স্ক্রলে সামনে-পিছনে যান। টেনে চারদিকে তাকান।</small></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -289,12 +289,12 @@ function makeSeg(from, fromDir, w, target){
   pts.push(to);
   const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
   const len = curve.getLength();
-  return {curve, len, dur: Math.max(2.5, len/SPEED + 1.2), t: 0, fromDir: fromDir.clone().setY(0).normalize(), w, to};
+  return {curve, len, dur: Math.max(w ? 2.5 : 1.2, len/SPEED + (w ? 1.2 : .4)), t: 0, fromDir: fromDir.clone().setY(0).normalize(), w, to};
 }
 let mode = 'intro', seg = null, dwell = 0, idx = -1, playing = true, stepping = false, dwellStart = null;
 const el0 = renderer.domElement;
 let yaw = 0, pitch = 0;
-const pos = new THREE.Vector3(0, EYE, 5.4), dir = new THREE.Vector3(0, 0, -1), tmp = new THREE.Vector3();
+const pos = new THREE.Vector3(0, EYE, 5.4), dir = new THREE.Vector3(0, 0, -1), tmp = new THREE.Vector3(), want = new THREE.Vector3();
 const spot = new THREE.SpotLight(0xfff0dc, 45, 14, .34, .6, 1.3); spot.position.set(0, 6, 0); scene.add(spot, spot.target);
 const spotWant = new THREE.Vector3(0, 6, -3), spotAim = new THREE.Vector3(0, 2, -6);
 
@@ -310,6 +310,15 @@ $('play').onclick = () => setPlay(!playing);
 function step(s){ if (mode === 'intro') return; setPlay(false); stepping = true; goWork(idx < 0 ? (s > 0 ? 0 : works.length - 1) : idx + s); }
 $('next').onclick = () => step(1);
 $('prev').onclick = () => step(-1);
+// Click on the floor: walk slowly to that spot, then look around freely.
+function walkTo(p){
+  if (mode === 'intro') return;
+  const t = new THREE.Vector3(Math.max(-(AX - 1.3), Math.min(AX - 1.3, p.x)), EYE, Math.min(5, p.z));
+  if (t.z < AZ){ const r = Math.hypot(t.x, t.z - AZ), k = Math.min(1, (AR - 1.2)/r); t.x *= k; t.z = AZ + (t.z - AZ)*k; }
+  const ax = Math.abs(t.x); if (ax > NX - .6 && ax < NX + .6) t.x = Math.sign(t.x)*(ax < NX ? NX - .6 : NX + .6); // keep clear of the columns
+  setPlay(false); stepping = true; cap.classList.remove('show');
+  seg = makeSeg(pos, dir, null, t); mode = 'move';
+}
 // Mouse wheel / touchpad: walk forward or back along the path yourself.
 let at = -1;
 el0.addEventListener('wheel', e => {
@@ -317,7 +326,7 @@ el0.addEventListener('wheel', e => {
   if (playing || stepping) setPlay(false);
   const s = Math.sign(e.deltaY), m = Math.min(1.2, Math.abs(e.deltaY)*(e.deltaMode ? 30 : 1)*.005);
   if (!s) return;
-  if (mode !== 'move'){ if (s < 0 && mode === 'dwell' && at < 0) return; goWork(idx < 0 ? 0 : idx + s); }
+  if (mode !== 'move' || !seg.w){ if (s < 0 && mode === 'dwell' && at < 0) return; goWork(idx < 0 ? 0 : idx + s); }
   seg.t = Math.max(0, Math.min(1, seg.t + s*m/seg.len));
   if (seg.t <= 0 && at >= 0){ idx = at; mode = 'dwell'; dwell = 0; dwellStart = pos.clone(); showCap(works[idx]); }
 }, {passive: false});
@@ -332,7 +341,9 @@ const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), el = renderer.domE
 function toFree(){ if (mode === 'free') return; mode = 'free'; playing = false; stepping = false; $('play').textContent = 'চালান'; yaw = Math.atan2(-dir.x, -dir.z); pitch = Math.asin(Math.max(-1, Math.min(1, dir.y))); }
 el.addEventListener('pointerdown', e => { down = {x: e.clientX, y: e.clientY, m: 0}; el.setPointerCapture(e.pointerId); });
 el.addEventListener('pointermove', e => { if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y; down.m += Math.abs(dx) + Math.abs(dy); down.x = e.clientX; down.y = e.clientY; if (down.m > 8 && mode !== 'intro'){ toFree(); yaw += dx*.005; pitch = Math.max(-1.1, Math.min(1.1, pitch + dy*.004)); } });
-el.addEventListener('pointerup', e => { if (!down) return; const tap = down.m < 8; down = null; if (!tap || mode === 'intro') return; ndc.set(e.clientX/innerWidth*2 - 1, -(e.clientY/innerHeight)*2 + 1); ray.setFromCamera(ndc, camera); const hit = ray.intersectObjects(clickables)[0]; if (hit){ setPlay(false); stepping = true; goWork(hit.object.userData.work.i); } else if (e.clientX > innerWidth*.62) step(1); else if (e.clientX < innerWidth*.38) step(-1); });
+el.addEventListener('pointerup', e => { if (!down) return; const tap = down.m < 8; down = null; if (!tap || mode === 'intro') return; ndc.set(e.clientX/innerWidth*2 - 1, -(e.clientY/innerHeight)*2 + 1); ray.setFromCamera(ndc, camera); const hit = ray.intersectObjects(clickables)[0]; if (hit){ setPlay(false); stepping = true; goWork(hit.object.userData.work.i); return; }
+  const fh = ray.intersectObjects([floor, afl])[0]; if (fh){ walkTo(fh.point); return; }
+  if (e.clientX > innerWidth*.62) step(1); else if (e.clientX < innerWidth*.38) step(-1); });
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); });
 addEventListener('keydown', e => { if (e.key === ' '){ e.preventDefault(); setPlay(!playing); } if (e.key === 'ArrowRight') $('next').click(); if (e.key === 'ArrowLeft') $('prev').click(); });
 
@@ -344,14 +355,21 @@ function frame(){
     const e = ease(seg.t);
     seg.curve.getPointAt(e, pos);
     const ahead = seg.curve.getPointAt(Math.min(1, e + .06), tmp).sub(pos).setY(0); if (ahead.lengthSq() < 1e-4) ahead.copy(seg.fromDir); ahead.normalize();
-    const toP = seg.w.center.clone().sub(pos).normalize();
+    const toP = seg.w ? seg.w.center.clone().sub(pos).normalize() : ahead;
     const wf = 1 - sm(0, .28, e), wt = sm(.5, 1, e), wa = Math.max(0, 1 - wf - wt);
-    dir.copy(seg.fromDir).multiplyScalar(wf).addScaledVector(ahead, wa).addScaledVector(toP, wt).normalize();
-    if (seg.t >= 1){ mode = 'dwell'; dwell = 0; dwellStart = pos.clone(); at = idx; stepping = false; showCap(seg.w); }
-  } else if (mode === 'dwell' && playing){
+    want.copy(seg.fromDir).multiplyScalar(wf).addScaledVector(ahead, wa).addScaledVector(toP, wt).normalize();
+    dir.lerp(want, 1 - Math.exp(-dt*2.2)).normalize();
+    if (seg.t >= 1){
+      if (seg.w){ mode = 'dwell'; dwell = 0; dwellStart = pos.clone(); at = idx; stepping = false; showCap(seg.w); }
+      else { stepping = false; mode = 'look'; toFree(); }
+    }
+  } else if (mode === 'dwell'){
+    if (!playing){ dir.lerp(want.copy(works[idx].center).sub(pos).normalize(), 1 - Math.exp(-dt*2.2)).normalize(); }
+  }
+  if (mode === 'dwell' && playing){
     dwell += dt; const k = ease(Math.min(1, dwell/DWELL));
-    pos.copy(dwellStart).addScaledVector(seg.w.normal, -.4*k);
-    dir.copy(seg.w.center).sub(pos).normalize();
+    pos.copy(dwellStart).addScaledVector(works[idx].normal, -.4*k);
+    dir.lerp(want.copy(works[idx].center).sub(pos).normalize(), 1 - Math.exp(-dt*2.2)).normalize();
     if (dwell >= DWELL) goWork(idx + 1);
   } else if (mode === 'free'){
     dir.set(-Math.sin(yaw)*Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw)*Math.cos(pitch));
@@ -366,9 +384,14 @@ function frame(){
 
 function build(){
   const aisles = [], apse = [];
-  for (let b = 0; b < BAYS; b++){ const zc = -BAY*b - BAY/2; aisles.push([new THREE.Vector3(-(AX - .06), 2.2, zc), Math.PI/2], [new THREE.Vector3(AX - .06, 2.2, zc), -Math.PI/2]); }
+  for (let b = 0; b < BAYS; b++) aisles.push([new THREE.Vector3(-(AX - .06), 2.2, -BAY*b - BAY/2), Math.PI/2]);
+  const right = []; for (let b = BAYS - 1; b >= 0; b--) right.push([new THREE.Vector3(AX - .06, 2.2, -BAY*b - BAY/2), -Math.PI/2]);
   for (const a of [.62, .81, 1, 1.19, 1.38]){ const th = a*Math.PI, r = 4.72; apse.push([new THREE.Vector3(r*Math.sin(th), 2.3, AZ + r*Math.cos(th)), th + Math.PI]); }
-  WORKS.slice(0, 17).forEach((d, i) => { const [p, ry] = i < 12 ? aisles[i] : apse[i - 12]; hang(i, d, p, ry, i < 12 ? 2.6 : 1.6, i < 12 ? 2.2 : 1.8); });
+  // Tour order walks to the neighbouring work: down the left aisle, round the apse, back up the right aisle.
+  apse.reverse();
+  const slots = [...aisles.map((s) => [...s, 2.6, 2.2]), ...apse.map((s) => [...s, 1.6, 1.8]), ...right.map((s) => [...s, 2.6, 2.2])];
+  const n = Math.min(WORKS.length, 17), use = n > 12 ? slots : n > 6 ? [...aisles, ...right].map((s) => [...s, 2.6, 2.2]) : aisles.map((s) => [...s, 2.6, 2.2]);
+  WORKS.slice(0, 17).forEach((d, i) => { const [p, ry, mw, mh] = use[i]; hang(i, d, p, ry, mw, mh); });
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, .7), S({roughness: .5, metalness: .2, map: cvs(1200, 200, (c, W, H) => { c.fillStyle = '#1e1a26'; c.fillRect(0, 0, W, H); c.strokeStyle = '#c99a4a'; c.lineWidth = 8; c.strokeRect(10, 10, W - 20, H - 20); c.fillStyle = '#f3dca8'; c.font = '88px "Tiro Bangla"'; c.textAlign = 'center'; c.fillText('তানভীরুল ইসলাম মিঠু', W/2, 132); })}));
   sign.position.set(0, 5.9, .05); scene.add(sign);
   spotWant.copy(works[0].center).addScaledVector(works[0].normal, 2.2); spotWant.y = 5.4; spotAim.copy(works[0].center);
@@ -376,9 +399,9 @@ function build(){
 const fontReady = document.fonts ? Promise.race([Promise.all([document.fonts.load('600 40px "Hind Siliguri"'), document.fonts.load('40px "Tiro Bangla"')]), new Promise(r => setTimeout(r, 3000))]) : Promise.resolve();
 fontReady.then(() => {
   build(); frame();
-  $('load').textContent = 'ধীরে ধীরে ভেতরে নিয়ে যাচ্ছি। টেনে নিজেও চারদিকে তাকাতে পারেন।';
+  $('load').textContent = 'ধীরে ধীরে ভেতরে নিয়ে যাচ্ছি। ছবিতে বা মেঝেতে ক্লিক করে নিজের মতোও ঘুরতে পারেন।';
   setTimeout(() => { $('intro').classList.add('out'); setTimeout(() => { if (mode === 'intro') goWork(0); }, 1800); }, 2600);
-  globalThis.__api = {works, get mode(){ return mode; }, pos, dir, goWork, scene, get idx(){ return idx; }};
+  globalThis.__api = {works, get mode(){ return mode; }, get seg(){ return seg; }, pos, dir, goWork, scene, get idx(){ return idx; }};
 });
 }
 </script>
