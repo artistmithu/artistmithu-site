@@ -273,7 +273,7 @@ function artSize(d, maxW, maxH){
 function loadArt(url, mat){
   if (!url || typeof Image === 'undefined') return;
   const im = new Image(); im.crossOrigin = 'anonymous'; im.decoding = 'async';
-  im.onload = () => { const k = Math.min(1, (innerWidth > 900 ? 2048 : 1280)/Math.max(im.naturalWidth, im.naturalHeight)); // sharper on computers, for zooming in let t; try { t = cvs(Math.max(1, Math.round(im.naturalWidth*k)), Math.max(1, Math.round(im.naturalHeight*k)), (g, W, H) => { g.drawImage(im, 0, 0, W, H); g.getImageData(0, 0, 1, 1); }); } catch (e) { return; } mat.map = t; mat.userData.ready = true; mat.color.setScalar(picLight); mat.needsUpdate = true; };
+  im.onload = () => { const k = Math.min(1, (innerWidth > 900 ? 2048 : 1280)/Math.max(im.naturalWidth, im.naturalHeight)); /* sharper on computers, for zooming in */ let t; try { t = cvs(Math.max(1, Math.round(im.naturalWidth*k)), Math.max(1, Math.round(im.naturalHeight*k)), (g, W, H) => { g.drawImage(im, 0, 0, W, H); g.getImageData(0, 0, 1, 1); }); } catch (e) { return; } mat.map = t; mat.userData.ready = true; mat.color.setScalar(picLight); mat.needsUpdate = true; };
   im.src = url;
 }
 function fitText(c, text, font, size, maxW){ let s = size; do { c.font = `${font.replace('$', s)}`; s -= 2; } while (c.measureText(text).width > maxW && s > 14); }

@@ -421,7 +421,9 @@ function editShow(x) {
     const row = {};
     E.querySelectorAll("[name]").forEach((el) => { row[el.name] = el.type === "checkbox" ? el.checked : el.value === "" ? null : el.type === "number" ? +el.value : el.value; });
     if (!row.title) return toast("নাম দরকার");
-    if (!row.slug) row.slug = `${row.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}${row.start_date ? "-" + row.start_date.slice(0, 4) : ""}`;
+    if (!row.slug) row.slug = `${row.title}${row.start_date ? " " + row.start_date.slice(0, 4) : ""}`;
+    row.slug = row.slug.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); // web address part: small letters, numbers and dashes only
+    if (!row.slug) return toast("ঠিকানার অংশ (slug) ইংরেজি অক্ষরে লিখুন");
     const q = x.id ? sb.from("exhibitions").update(row).eq("id", x.id).select().single() : sb.from("exhibitions").insert(row).select().single();
     const { data, error } = await q;
     if (error) return toast("সংরক্ষণ হয়নি: " + error.message);
