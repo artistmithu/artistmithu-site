@@ -427,7 +427,7 @@ const showCard = (e) => { const c = showCover(e); const n = showLinks.filter((x)
 // at /shows/<slug>/3d/. /3d/ is the newest such show. With none ticked, /3d/ falls back to featured, then newest works.
 const in3d = (w) => ({ t: w.title_bn || w.title_en, m: w.medium || "", y: w.year || 0, h: +w.height_cm || 0, w: +w.width_cm || 0, a: w.images[0].width && w.images[0].height ? +(w.images[0].width / w.images[0].height).toFixed(3) : 0, u: img(w.images[0].path), s: w.slug });
 const showWorks = (e) => showLinks.filter((x) => x.exhibition_id === e.id).sort((a, b) => a.sort - b.sort).map((x) => worksById[x.artwork_id]).filter(Boolean);
-const rooms3d = shows.filter((e) => e.show_3d).map((e) => ({ e, path: `/shows/${e.slug}/3d/`, title: e.title_bn || e.title, sub: [e.title_bn ? e.title : "", dateRange(e)].filter(Boolean).join(" · "), back: `/shows/${e.slug}/`, backText: e.title_bn || e.title, works: showWorks(e).filter((w) => w.images[0]).slice(0, 17).map(in3d) })).filter((r) => r.works.length >= 3);
+const rooms3d = shows.filter((e) => e.show_3d).map((e) => ({ e, path: `/shows/${e.slug}/3d/`, title: e.intro_3d_title || e.title_bn || e.title, sub: e.intro_3d_text || [e.title_bn ? e.title : "", dateRange(e)].filter(Boolean).join(" · "), back: `/shows/${e.slug}/`, backText: e.title_bn || e.title, works: showWorks(e).filter((w) => w.images[0]).slice(0, 17).map(in3d) })).filter((r) => r.works.length >= 3);
 const room3d = (e) => rooms3d.find((r) => r.e === e);
 {
   const latest = [...rooms3d].sort((a, b) => String(b.e.start_date || "").localeCompare(String(a.e.start_date || "")))[0];
@@ -506,7 +506,7 @@ for (const w of works) {
 if (rooms3d.length) {
   const tpl = await readFile("gallery3d/basilica.html", "utf8");
   for (const r of rooms3d) files[r.path.slice(1) + "index.html"] = tpl
-    .replaceAll("__SITE__", SITE).replaceAll("__PATH__", r.path).replaceAll("__TITLE__", esc(r.title)).replace("__SUB__", esc(r.sub))
+    .replaceAll("__SITE__", SITE).replaceAll("__PATH__", r.path).replaceAll("__TITLE__", () => esc(r.title)).replace("__SUB__", () => esc(r.sub).replace(/\n/g, "<br>"))
     .replace("__IMAGE__", r.works[0].u).replace("__BACK__", r.back).replace("__BACKTEXT__", esc(r.backText))
     .replace("__WORKS__", () => JSON.stringify(r.works).replace(/</g, "\\u003c"));
 }

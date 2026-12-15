@@ -33,6 +33,8 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 #play{background:var(--acc);color:#24140e;border-color:var(--acc);min-width:96px}
 #prog{position:fixed;left:0;top:0;height:3px;background:var(--acc);width:0;transition:width 1s}
 #home{position:fixed;top:10px;left:12px;font-size:13px;color:var(--ink);text-decoration:none;background:var(--panel);padding:4px 12px;border-radius:12px;z-index:4}
+#lights{position:fixed;right:12px;bottom:72px;background:var(--panel);border-radius:12px;padding:12px 14px;display:grid;gap:8px;max-width:min(300px,calc(100% - 24px));font-size:14px;z-index:4}
+#lights[hidden]{display:none}#lights label{display:grid;gap:2px}#lights input{width:100%;accent-color:var(--acc)}#lights small{opacity:.75;font-size:13px}
 #cl{display:inline-block;margin-top:6px;font-size:14px;color:var(--acc)}
 </style>
 </head>
@@ -41,7 +43,8 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 <a id="home" href="__BACK__">← __BACKTEXT__</a>
 <div id="intro"><div><h1>__TITLE__</h1><p>__SUB__</p><small id="load">গ্যালারি সাজানো হচ্ছে…</small></div></div>
 <div id="cap"><div class="n" id="cn"></div><h2 id="ct"></h2><p id="cp"></p><a id="cl" href="/works/">কাজটির পাতা দেখুন →</a></div>
-<div id="bar"><button id="prev">‹ আগের</button><button id="play">থামুন</button><button id="next">পরের ›</button></div>
+<div id="bar"><button id="prev">‹ আগের</button><button id="play">থামুন</button><button id="next">পরের ›</button><button id="lt" aria-expanded="false">আলো</button></div>
+<div id="lights" hidden><label>ছবির আলো <input id="lp" type="range" min="60" max="130" value="100"></label><label>ঘরের আলো <input id="lr" type="range" min="40" max="160" value="100"></label><small>মাউস স্ক্রল করে সামনে-পিছনে যান, পর্দার ডানে বা বামে ক্লিক করে পরের বা আগের ছবিতে যান।</small></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -236,6 +239,8 @@ const dust = new THREE.Points(dustG, new THREE.PointsMaterial({color: 0xcfdcff, 
 
 // ---------- the artist's works: build.mjs fills WORKS from the catalogue ----------
 const WORKS = __WORKS__;
+let picLight = 1, roomLight = 1;
+try { picLight = +localStorage.getItem('g3d-pic') || 1; roomLight = +localStorage.getItem('g3d-room') || 1; } catch (e) {}
 const works = [], clickables = [];
 function frameGeo(w, h, t){ const sh = new THREE.Shape(); sh.moveTo(-w/2 - t, -h/2 - t); sh.lineTo(w/2 + t, -h/2 - t); sh.lineTo(w/2 + t, h/2 + t); sh.lineTo(-w/2 - t, h/2 + t); sh.closePath(); const ho = new THREE.Path(); ho.moveTo(-w/2, -h/2); ho.lineTo(-w/2, h/2); ho.lineTo(w/2, h/2); ho.lineTo(w/2, -h/2); ho.closePath(); sh.holes.push(ho); return new THREE.ExtrudeGeometry(sh, {depth: .05, bevelEnabled: true, bevelSize: .025, bevelThickness: .03, bevelSegments: 3}); }
 // Shape from the photo, scale from the real size in cm (small works are shown at least 60 cm so they read in the hall).
@@ -249,7 +254,7 @@ function artSize(d, maxW, maxH){
 function loadArt(url, mat){
   if (!url || typeof Image === 'undefined') return;
   const im = new Image(); im.crossOrigin = 'anonymous'; im.decoding = 'async';
-  im.onload = () => { const k = Math.min(1, 1280/Math.max(im.naturalWidth, im.naturalHeight)); let t; try { t = cvs(Math.max(1, Math.round(im.naturalWidth*k)), Math.max(1, Math.round(im.naturalHeight*k)), (g, W, H) => { g.drawImage(im, 0, 0, W, H); g.getImageData(0, 0, 1, 1); }); } catch (e) { return; } mat.map = t; mat.emissiveMap = t; mat.color.set(0xffffff); mat.emissive.set(0xffffff); mat.needsUpdate = true; };
+  im.onload = () => { const k = Math.min(1, 1280/Math.max(im.naturalWidth, im.naturalHeight)); let t; try { t = cvs(Math.max(1, Math.round(im.naturalWidth*k)), Math.max(1, Math.round(im.naturalHeight*k)), (g, W, H) => { g.drawImage(im, 0, 0, W, H); g.getImageData(0, 0, 1, 1); }); } catch (e) { return; } mat.map = t; mat.userData.ready = true; mat.color.setScalar(picLight); mat.needsUpdate = true; };
   im.src = url;
 }
 function fitText(c, text, font, size, maxW){ let s = size; do { c.font = `${font.replace('$', s)}`; s -= 2; } while (c.measureText(text).width > maxW && s > 14); }
@@ -258,7 +263,8 @@ function hang(i, d, pos, rotY, maxW, maxH){
   const glow = plane(w*2.4, h*2.6, M.glow); glow.position.z = -.03; g.add(glow);
   const slip = box(w + .16, h + .16, .03, M.slip); g.add(slip);
   const fr = new THREE.Mesh(frameGeo(w + .1, h + .1, .1), M.frame); fr.position.z = -.01; g.add(fr);
-  const mat = S({color: 0x1b1612, roughness: .75, emissive: 0x000000, emissiveIntensity: .42});
+  // The photo is shown unlit and without tone mapping, so its colours stay as photographed; only the light slider scales it.
+  const mat = new THREE.MeshBasicMaterial({color: 0x1b1612, toneMapped: false});
   const pic = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); pic.position.z = .02; g.add(pic); loadArt(d.u, mat);
   const lamp = box(Math.min(w*.55, .9), .06, .06, M.gold); lamp.position.set(0, h/2 + .22, .22); g.add(lamp); const arm = box(.03, .2, .03, M.gold); arm.position.set(0, h/2 + .15, .12); g.add(arm);
   const wash = plane(w*1.5, h*1.35, M.wash); wash.position.set(0, .08, -.02); g.add(wash);
@@ -285,10 +291,11 @@ function makeSeg(from, fromDir, w, target){
   const len = curve.getLength();
   return {curve, len, dur: Math.max(2.5, len/SPEED + 1.2), t: 0, fromDir: fromDir.clone().setY(0).normalize(), w, to};
 }
-let mode = 'intro', seg = null, dwell = 0, idx = -1, playing = true, dwellStart = null;
+let mode = 'intro', seg = null, dwell = 0, idx = -1, playing = true, stepping = false, dwellStart = null;
+const el0 = renderer.domElement;
 let yaw = 0, pitch = 0;
 const pos = new THREE.Vector3(0, EYE, 5.4), dir = new THREE.Vector3(0, 0, -1), tmp = new THREE.Vector3();
-const spot = new THREE.SpotLight(0xffe1b0, 80, 14, .34, .6, 1.3); spot.position.set(0, 6, 0); scene.add(spot, spot.target);
+const spot = new THREE.SpotLight(0xfff0dc, 45, 14, .34, .6, 1.3); spot.position.set(0, 6, 0); scene.add(spot, spot.target);
 const spotWant = new THREE.Vector3(0, 6, -3), spotAim = new THREE.Vector3(0, 2, -6);
 
 function goWork(n){
@@ -297,31 +304,50 @@ function goWork(n){
   spotWant.copy(w.center).addScaledVector(w.normal, 2.2); spotWant.y = 5.4; spotAim.copy(w.center);
 }
 function showCap(w){ $('cn').textContent = `ছবি ${bn(w.i + 1)} / ${bn(works.length)}`; $('ct').textContent = w.title; $('cp').textContent = w.sub; const l = $('cl'); l.href = w.href || '/works/'; l.style.display = w.href ? '' : 'none'; cap.classList.add('show'); $('prog').style.width = ((w.i + 1)/works.length*100) + '%'; }
-function setPlay(p){ playing = p; $('play').textContent = p ? 'থামুন' : 'চালান'; if (p && mode === 'free') goWork(Math.max(0, idx)); }
+function setPlay(p){ playing = p; stepping = false; $('play').textContent = p ? 'থামুন' : 'চালান'; if (p && (mode === 'free' || mode === 'dwell')) goWork(idx < 0 ? 0 : mode === 'dwell' ? idx + 1 : idx); }
 $('play').onclick = () => setPlay(!playing);
-$('next').onclick = () => { playing = true; $('play').textContent = 'থামুন'; goWork(idx + 1); };
-$('prev').onclick = () => { playing = true; $('play').textContent = 'থামুন'; goWork(Math.max(0, idx) - 1); };
+// Own control: one step to the next or previous work, then the camera waits there (চালান starts the tour again).
+function step(s){ if (mode === 'intro') return; setPlay(false); stepping = true; goWork(idx < 0 ? (s > 0 ? 0 : works.length - 1) : idx + s); }
+$('next').onclick = () => step(1);
+$('prev').onclick = () => step(-1);
+// Mouse wheel / touchpad: walk forward or back along the path yourself.
+let at = -1;
+el0.addEventListener('wheel', e => {
+  e.preventDefault(); if (mode === 'intro' || !works.length) return;
+  if (playing || stepping) setPlay(false);
+  const s = Math.sign(e.deltaY), m = Math.min(1.2, Math.abs(e.deltaY)*(e.deltaMode ? 30 : 1)*.005);
+  if (!s) return;
+  if (mode !== 'move'){ if (s < 0 && mode === 'dwell' && at < 0) return; goWork(idx < 0 ? 0 : idx + s); }
+  seg.t = Math.max(0, Math.min(1, seg.t + s*m/seg.len));
+  if (seg.t <= 0 && at >= 0){ idx = at; mode = 'dwell'; dwell = 0; dwellStart = pos.clone(); showCap(works[idx]); }
+}, {passive: false});
+function applyLights(){ for (const w of works) if (w.pic.material.userData.ready) w.pic.material.color.setScalar(picLight); renderer.toneMappingExposure = roomLight; try { localStorage.setItem('g3d-pic', picLight); localStorage.setItem('g3d-room', roomLight); } catch (e) {} }
+$('lp').value = Math.round(picLight*100); $('lr').value = Math.round(roomLight*100); renderer.toneMappingExposure = roomLight;
+$('lp').oninput = e => { picLight = e.target.value/100; applyLights(); };
+$('lr').oninput = e => { roomLight = e.target.value/100; applyLights(); };
+$('lt').onclick = () => { const L = $('lights'); L.hidden = !L.hidden; $('lt').setAttribute('aria-expanded', String(!L.hidden)); };
 
 // look around by dragging; tap a painting to go to it
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), el = renderer.domElement; let down = null;
-function toFree(){ if (mode === 'free') return; mode = 'free'; playing = false; $('play').textContent = 'চালান'; yaw = Math.atan2(-dir.x, -dir.z); pitch = Math.asin(Math.max(-1, Math.min(1, dir.y))); }
+function toFree(){ if (mode === 'free') return; mode = 'free'; playing = false; stepping = false; $('play').textContent = 'চালান'; yaw = Math.atan2(-dir.x, -dir.z); pitch = Math.asin(Math.max(-1, Math.min(1, dir.y))); }
 el.addEventListener('pointerdown', e => { down = {x: e.clientX, y: e.clientY, m: 0}; el.setPointerCapture(e.pointerId); });
 el.addEventListener('pointermove', e => { if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y; down.m += Math.abs(dx) + Math.abs(dy); down.x = e.clientX; down.y = e.clientY; if (down.m > 8 && mode !== 'intro'){ toFree(); yaw += dx*.005; pitch = Math.max(-1.1, Math.min(1.1, pitch + dy*.004)); } });
-el.addEventListener('pointerup', e => { if (!down) return; const tap = down.m < 8; down = null; if (!tap || mode === 'intro') return; ndc.set(e.clientX/innerWidth*2 - 1, -(e.clientY/innerHeight)*2 + 1); ray.setFromCamera(ndc, camera); const hit = ray.intersectObjects(clickables)[0]; if (hit){ playing = true; $('play').textContent = 'থামুন'; goWork(hit.object.userData.work.i); } });
+el.addEventListener('pointerup', e => { if (!down) return; const tap = down.m < 8; down = null; if (!tap || mode === 'intro') return; ndc.set(e.clientX/innerWidth*2 - 1, -(e.clientY/innerHeight)*2 + 1); ray.setFromCamera(ndc, camera); const hit = ray.intersectObjects(clickables)[0]; if (hit){ setPlay(false); stepping = true; goWork(hit.object.userData.work.i); } else if (e.clientX > innerWidth*.62) step(1); else if (e.clientX < innerWidth*.38) step(-1); });
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); });
 addEventListener('keydown', e => { if (e.key === ' '){ e.preventDefault(); setPlay(!playing); } if (e.key === 'ArrowRight') $('next').click(); if (e.key === 'ArrowLeft') $('prev').click(); });
 
 const clock = new THREE.Clock(); let elapsed = 0;
 function frame(){
   const dt = Math.min(clock.getDelta(), .05); elapsed += dt;
-  if (mode === 'move' && playing){
-    seg.t = Math.min(1, seg.t + dt/seg.dur); const e = ease(seg.t);
+  if (mode === 'move'){
+    if (playing || stepping) seg.t = Math.min(1, seg.t + dt/seg.dur);
+    const e = ease(seg.t);
     seg.curve.getPointAt(e, pos);
     const ahead = seg.curve.getPointAt(Math.min(1, e + .06), tmp).sub(pos).setY(0); if (ahead.lengthSq() < 1e-4) ahead.copy(seg.fromDir); ahead.normalize();
     const toP = seg.w.center.clone().sub(pos).normalize();
     const wf = 1 - sm(0, .28, e), wt = sm(.5, 1, e), wa = Math.max(0, 1 - wf - wt);
     dir.copy(seg.fromDir).multiplyScalar(wf).addScaledVector(ahead, wa).addScaledVector(toP, wt).normalize();
-    if (seg.t >= 1){ mode = 'dwell'; dwell = 0; dwellStart = pos.clone(); showCap(seg.w); }
+    if (seg.t >= 1){ mode = 'dwell'; dwell = 0; dwellStart = pos.clone(); at = idx; stepping = false; showCap(seg.w); }
   } else if (mode === 'dwell' && playing){
     dwell += dt; const k = ease(Math.min(1, dwell/DWELL));
     pos.copy(dwellStart).addScaledVector(seg.w.normal, -.4*k);
@@ -333,7 +359,6 @@ function frame(){
   spot.position.lerp(spotWant, Math.min(1, dt*1.2)); spot.target.position.lerp(spotAim, Math.min(1, dt*1.5));
   const ps = dust.geometry.attributes.position; for (let i = 1; i < ps.count*3; i += 3*7) ps.array[i] += Math.sin(elapsed*.4 + i)*.0016; ps.needsUpdate = true;
   for (const c of chands) c.userData.halo.quaternion.copy(camera.quaternion);
-  for (const w of works){ const want = (w.i === idx && mode !== 'free') ? 1.0 : .42; w.pic.material.emissiveIntensity += (want - w.pic.material.emissiveIntensity)*Math.min(1, dt*1.5); }
   for (const f of flames){ f.scale.y = 1 + Math.sin(elapsed*9 + f.userData.ph)*.12 + Math.sin(elapsed*23 + f.userData.ph)*.06; }
   camera.position.copy(pos); camera.lookAt(tmp.copy(pos).add(dir));
   renderer.render(scene, camera); requestAnimationFrame(frame);
