@@ -422,6 +422,22 @@ const soloShows = shows.filter((e) => e.kind !== "group" && e.kind !== "art-fair
 const groupShows = shows.filter((e) => e.kind === "group" || e.kind === "art-fair" || e.kind === "art-camp");
 const yearsOf = (list) => { const by = {}; for (const e of list) (by[e.start_date ? e.start_date.slice(0, 4) : "—"] ||= []).push(e); return by; };
 const showCard = (e) => { const c = showCover(e); const n = showLinks.filter((x) => x.exhibition_id === e.id && worksById[x.artwork_id]).length; return `<a class="show" href="/shows/${e.slug}/">${c ? `<img src="${c}" alt="" loading="lazy">` : `<span class="empty"></span>`}<span class="eyebrow">${bi(KIND[e.kind] || [e.kind, e.kind])}</span><strong>${esc(e.title)}</strong>${e.title_bn ? `<small lang="bn">${esc(e.title_bn)}</small>` : ""}<span class="note">${dateRange(e)}${n ? ` · ${n} works` : ""}</span></a>`; };
+// 3D show: a candle-lit basilica the visitor is walked through, stopping at each work (gallery3d/basilica.html, 17 places).
+// A show gets its own 3D room when "৩ডি" is ticked for it in admin (exhibitions.show_3d): its works, in the order chosen there,
+// at /shows/<slug>/3d/. /3d/ is the newest such show. With none ticked, /3d/ falls back to featured, then newest works.
+const in3d = (w) => ({ t: w.title_bn || w.title_en, m: w.medium || "", y: w.year || 0, h: +w.height_cm || 0, w: +w.width_cm || 0, a: w.images[0].width && w.images[0].height ? +(w.images[0].width / w.images[0].height).toFixed(3) : 0, u: img(w.images[0].path), s: w.slug });
+const showWorks = (e) => showLinks.filter((x) => x.exhibition_id === e.id).sort((a, b) => a.sort - b.sort).map((x) => worksById[x.artwork_id]).filter(Boolean);
+const rooms3d = shows.filter((e) => e.show_3d).map((e) => ({ e, path: `/shows/${e.slug}/3d/`, title: e.title_bn || e.title, sub: [e.title_bn ? e.title : "", dateRange(e)].filter(Boolean).join(" · "), back: `/shows/${e.slug}/`, backText: e.title_bn || e.title, works: showWorks(e).filter((w) => w.images[0]).slice(0, 17).map(in3d) })).filter((r) => r.works.length >= 3);
+const room3d = (e) => rooms3d.find((r) => r.e === e);
+{
+  const latest = [...rooms3d].sort((a, b) => String(b.e.start_date || "").localeCompare(String(a.e.start_date || "")))[0];
+  const auto = works.filter((w) => w.images[0] && !isSelf(w) && w.kind !== "print")
+    .sort((a, b) => ((b.featured ? 1 : 0) - (a.featured ? 1 : 0)) || ((b.year || 0) - (a.year || 0)) || ((a.sort ?? 0) - (b.sort ?? 0)))
+    .slice(0, 17).map(in3d);
+  if (latest) rooms3d.unshift({ ...latest, path: "/3d/" });
+  else if (auto.length >= 3) rooms3d.unshift({ e: null, path: "/3d/", title: "মিঠুর ৩ডি প্রদর্শনী", sub: "ব্যাসিলিকার আলো-আঁধারিতে আপনাকে স্বাগতম", back: "/", backText: "artistmithu.com", works: auto });
+}
+const has3d = rooms3d.some((r) => r.path === "/3d/");
 const showLine = (e) => `<li><span class="mono">${dateRange(e)}</span> <a href="/shows/${e.slug}/">${esc(e.title)}</a>${[e.venue, e.city, e.country].filter(Boolean).length ? `, ${esc([e.venue, e.city, e.country].filter(Boolean).join(", "))}` : ""}</li>`;
 files["shows/index.html"] = page({
   title: "Shows | Tanvirul Islam Mithu",
@@ -429,7 +445,7 @@ files["shows/index.html"] = page({
   path: "/shows/",
   body: `<div class="wrap"><h1 class="page-title">${bi(["Shows", "প্রদর্শনী"])}</h1>
   <p class="lead">${bi(["Since 2013 Mithu has opened his solo shows on the web first. Each show keeps its statement, works and video.", "২০১৩ সাল থেকে মিঠু তাঁর একক প্রদর্শনী প্রথমে ওয়েবে খুলে আসছেন। প্রতিটি শো-তে আছে তার বক্তব্য, কাজ ও ভিডিও।"])}</p>
-  ${works.filter((w) => w.images[0] && !isSelf(w) && w.kind !== "print").length >= 3 ? `<p><a class="btn" href="/3d/">${bi(["Walk through the 3D show", "৩ডি প্রদর্শনী ঘুরে দেখুন"])}</a></p>` : ""}
+  ${has3d ? `<p><a class="btn" href="/3d/">${bi(["Walk through the 3D show", "৩ডি প্রদর্শনী ঘুরে দেখুন"])}</a></p>` : ""}
   <nav class="jump"><a href="#solo">${bi(["Solo exhibitions and web shows", "একক প্রদর্শনী ও ওয়েব শো"])}</a>${groupShows.length ? `<a href="#group">${bi(["Group exhibitions", "যৌথ প্রদর্শনী"])}</a>` : ""}</nav>
   <section class="wgroup" id="solo"><header><h2>${bi(["Solo exhibitions and web shows", "একক প্রদর্শনী ও ওয়েব শো"])}</h2><span class="note">${soloShows.length}</span></header>
   ${soloShows.length ? Object.entries(yearsOf(soloShows)).sort(([a], [b]) => b.localeCompare(a)).map(([y, l]) => `<h3 class="mono-year">${y}</h3><div class="shows">${l.map(showCard).join("")}</div>`).join("") : `<p class="note">${bi(["The show archive is being added.", "প্রদর্শনীর আর্কাইভ যোগ করা হচ্ছে।"])}</p>`}</section>
@@ -444,7 +460,7 @@ files["shows/index.html"] = page({
 const clips = (e, kind, cls) => { const l = (e.press || []).filter((x) => (x.kind || "press") === kind); return l.length ? `<div class="${cls}">${l.map((x) => `<figure><a href="${img(x.path)}" target="_blank" rel="noopener"><img src="${img(x.path)}" alt="${esc([x.source, x.headline].filter(Boolean).join(": ") || e.title)}" loading="lazy"></a>${x.source || x.headline || x.date ? `<figcaption>${x.source ? `<b>${esc(x.source)}</b>` : ""}${x.date ? ` <span class="mono">${esc(x.date)}</span>` : ""}${x.headline ? `<span${x.lang === "bn" ? ' lang="bn"' : ""}>${esc(x.headline)}</span>` : ""}</figcaption>` : ""}</figure>`).join("")}</div>` : ""; };
 const ordered = [...shows].sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)));
 ordered.forEach((e, i) => {
-  const list = showLinks.filter((x) => x.exhibition_id === e.id).sort((a, b) => a.sort - b.sort).map((x) => worksById[x.artwork_id]).filter(Boolean);
+  const list = showWorks(e);
   const vid = yt(e.youtube_url), prev = ordered[i - 1], next = ordered[i + 1], c = showCover(e);
   files[`shows/${e.slug}/index.html`] = page({
     title: `${e.title}${e.start_date ? `, ${e.start_date.slice(0, 4)}` : ""} | Tanvirul Islam Mithu`,
@@ -460,6 +476,7 @@ ordered.forEach((e, i) => {
       <div class="prose">
         ${e.statement_en ? `<div lang="en">${esc(e.statement_en).split(/\n{2,}/).map((p) => `<p>${p}</p>`).join("")}</div>` : ""}
         ${e.statement_bn ? `<div lang="bn">${esc(e.statement_bn).split(/\n{2,}/).map((p) => `<p>${p}</p>`).join("")}</div>` : ""}
+        ${room3d(e) ? `<p><a class="btn" href="/shows/${e.slug}/3d/">${bi(["Walk through this show in 3D", "এই শো ৩ডি-তে ঘুরে দেখুন"])}</a></p>` : ""}
         <p class="links">${e.wayback_url ? `<a href="${esc(e.wayback_url)}" rel="noopener">${bi(["Archived copy of the original page", "মূল পাতার আর্কাইভ কপি"])}</a>` : ""}</p>
       </div>
     </div>
@@ -485,19 +502,16 @@ for (const w of works) {
   if (inShows.length && files[f]) files[f] = files[f].replace("<!--SHOWS-->", `<dt>${bi(["Shown in", "প্রদর্শিত"])}</dt><dd>${inShows.map((e) => `<a href="/shows/${e.slug}/">${esc(e.title)}</a>`).join(", ")}</dd>`);
 }
 
-// 3D show: a candle-lit basilica the visitor is walked through, stopping at each work.
-// Up to 17 works with a photo: featured first, then the newest; prints and self-portraits stay out.
-const gallery = works.filter((w) => w.images[0] && !isSelf(w) && w.kind !== "print")
-  .sort((a, b) => ((b.featured ? 1 : 0) - (a.featured ? 1 : 0)) || ((b.year || 0) - (a.year || 0)) || ((a.sort ?? 0) - (b.sort ?? 0)))
-  .slice(0, 17)
-  .map((w) => { const i = w.images[0]; return { t: w.title_bn || w.title_en, m: w.medium || "", y: w.year || 0, h: +w.height_cm || 0, w: +w.width_cm || 0, a: i.width && i.height ? +(i.width / i.height).toFixed(3) : 0, u: img(i.path), s: w.slug }; });
-const has3d = gallery.length >= 3;
-if (has3d) {
+// 3D show pages (the rooms are worked out above, next to the shows).
+if (rooms3d.length) {
   const tpl = await readFile("gallery3d/basilica.html", "utf8");
-  files["3d/index.html"] = tpl.replaceAll("__SITE__", SITE).replace("__WORKS__", () => JSON.stringify(gallery).replace(/</g, "\\u003c"));
+  for (const r of rooms3d) files[r.path.slice(1) + "index.html"] = tpl
+    .replaceAll("__SITE__", SITE).replaceAll("__PATH__", r.path).replaceAll("__TITLE__", esc(r.title)).replace("__SUB__", esc(r.sub))
+    .replace("__IMAGE__", r.works[0].u).replace("__BACK__", r.back).replace("__BACKTEXT__", esc(r.backText))
+    .replace("__WORKS__", () => JSON.stringify(r.works).replace(/</g, "\\u003c"));
 }
 
-const urls = ["/", "/works/", "/chapters/", "/shows/", ...(has3d ? ["/3d/"] : []), "/videos/", ...shows.map((e) => `/shows/${e.slug}/`), "/about/", "/cv/", "/contact/", ...(posts.length ? ["/journal/", ...posts.map((p) => `/journal/${p.slug}/`)] : []), ...chaptersShown().map((s) => `/chapters/${s.slug}/`), ...(booksShown().length ? ["/sketchbooks/", ...booksShown().map((b) => `/sketchbooks/${b.slug}/`)] : []), ...works.map((w) => `/works/${w.slug}/`)];
+const urls = ["/", "/works/", "/chapters/", "/shows/", ...(has3d ? ["/3d/"] : []), "/videos/", ...shows.map((e) => `/shows/${e.slug}/`), ...rooms3d.filter((r) => r.path !== "/3d/").map((r) => r.path), "/about/", "/cv/", "/contact/", ...(posts.length ? ["/journal/", ...posts.map((p) => `/journal/${p.slug}/`)] : []), ...chaptersShown().map((s) => `/chapters/${s.slug}/`), ...(booksShown().length ? ["/sketchbooks/", ...booksShown().map((b) => `/sketchbooks/${b.slug}/`)] : []), ...works.map((w) => `/works/${w.slug}/`)];
 files["sitemap.xml"] = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${SITE}${u}</loc></url>`).join("")}</urlset>`;
 files["robots.txt"] = `User-agent: *\nDisallow: /admin/\nDisallow: /c/\nSitemap: ${SITE}/sitemap.xml\n`;
 // Old WordPress URLs -> new pages
