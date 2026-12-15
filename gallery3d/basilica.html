@@ -30,6 +30,7 @@ canvas{display:block;touch-action:none}
 #bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:8px;justify-content:center;width:max-content;max-width:calc(100% - 24px);flex-wrap:wrap}
 button{font:600 15px "Hind Siliguri",system-ui,sans-serif;color:var(--ink);background:var(--panel);border:1px solid rgba(255,255,255,.16);border-radius:22px;min-height:44px;padding:0 16px;cursor:pointer}
 button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
 #play{background:var(--acc);color:#24140e;border-color:var(--acc);min-width:96px}
 #prog{position:fixed;left:0;top:0;height:3px;background:var(--acc);width:0;transition:width 1s}
 #home{position:fixed;top:10px;left:12px;font-size:13px;color:var(--ink);text-decoration:none;background:var(--panel);padding:4px 12px;border-radius:12px;z-index:4}
@@ -43,8 +44,8 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 <a id="home" href="__BACK__">← __BACKTEXT__</a>
 <div id="intro"><div><h1>__TITLE__</h1><p>__SUB__</p><small id="load">গ্যালারি সাজানো হচ্ছে…</small></div></div>
 <div id="cap"><div class="n" id="cn"></div><h2 id="ct"></h2><p id="cp"></p><a id="cl" href="/works/">কাজটির পাতা দেখুন →</a></div>
-<div id="bar"><button id="prev">‹ আগের</button><button id="play">থামুন</button><button id="next">পরের ›</button><button id="lt" aria-expanded="false">আলো</button></div>
-<div id="lights" hidden><label>ছবির আলো <input id="lp" type="range" min="60" max="130" value="100"></label><label>ঘরের আলো <input id="lr" type="range" min="40" max="160" value="100"></label><label>মেঝে <select id="fl"></select></label><small>ছবিতে ক্লিক করলে ধীরে ধীরে সেই ছবির কাছে যাবেন। মেঝেতে ক্লিক করে করে নিজের মতো হাঁটুন। মাউস স্ক্রলে সামনে-পিছনে যান। টেনে চারদিকে তাকান।</small></div>
+<div id="bar"><button id="prev">‹ আগের</button><button id="play">থামুন</button><button id="next">পরের ›</button><button id="zo" aria-label="ছোট করুন">－</button><button id="zi" aria-label="জুম করুন">＋ জুম</button><button id="lt" aria-expanded="false">আলো</button></div>
+<div id="lights" hidden><label>ছবির আলো <input id="lp" type="range" min="60" max="130" value="100"></label><label>ঘরের আলো <input id="lr" type="range" min="40" max="160" value="100"></label><label>মেঝে <select id="fl"></select></label><small>＋ জুম চেপে ছবি কাছ থেকে দেখুন, － চেপে আবার আগের মতো। ছবিতে ক্লিক করলে ধীরে ধীরে সেই ছবির কাছে যাবেন। মেঝেতে ক্লিক করে করে নিজের মতো হাঁটুন। মাউস স্ক্রলে সামনে-পিছনে যান। টেনে চারদিকে তাকান।</small></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -272,7 +273,7 @@ function artSize(d, maxW, maxH){
 function loadArt(url, mat){
   if (!url || typeof Image === 'undefined') return;
   const im = new Image(); im.crossOrigin = 'anonymous'; im.decoding = 'async';
-  im.onload = () => { const k = Math.min(1, 1280/Math.max(im.naturalWidth, im.naturalHeight)); let t; try { t = cvs(Math.max(1, Math.round(im.naturalWidth*k)), Math.max(1, Math.round(im.naturalHeight*k)), (g, W, H) => { g.drawImage(im, 0, 0, W, H); g.getImageData(0, 0, 1, 1); }); } catch (e) { return; } mat.map = t; mat.userData.ready = true; mat.color.setScalar(picLight); mat.needsUpdate = true; };
+  im.onload = () => { const k = Math.min(1, (innerWidth > 900 ? 2048 : 1280)/Math.max(im.naturalWidth, im.naturalHeight)); // sharper on computers, for zooming in let t; try { t = cvs(Math.max(1, Math.round(im.naturalWidth*k)), Math.max(1, Math.round(im.naturalHeight*k)), (g, W, H) => { g.drawImage(im, 0, 0, W, H); g.getImageData(0, 0, 1, 1); }); } catch (e) { return; } mat.map = t; mat.userData.ready = true; mat.color.setScalar(picLight); mat.needsUpdate = true; };
   im.src = url;
 }
 function fitText(c, text, font, size, maxW){ let s = size; do { c.font = `${font.replace('$', s)}`; s -= 2; } while (c.measureText(text).width > maxW && s > 14); }
@@ -360,13 +361,17 @@ $('lr').oninput = e => { roomLight = e.target.value/100; applyLights(); };
 let floorKey = 'dark'; try { floorKey = localStorage.getItem('g3d-floor') || 'dark'; } catch (e) {}
 $('fl').innerHTML = Object.entries(FLOORS).map(([k, f]) => `<option value="${k}">${f.name}</option>`).join(''); $('fl').value = FLOORS[floorKey] ? floorKey : 'dark'; setFloor($('fl').value);
 $('fl').onchange = e => { setFloor(e.target.value); try { localStorage.setItem('g3d-floor', e.target.value); } catch (er) {} };
+// Zoom: narrows the camera's view (like a lens), so a painting can be seen closer without walking into it.
+let fovWant = 62; const zoom = (k) => { fovWant = Math.max(14, Math.min(62, fovWant*k)); $('zo').disabled = fovWant >= 62; };
+$('zi').onclick = () => zoom(.75); $('zo').onclick = () => zoom(1/.75); $('zo').disabled = true;
+addEventListener('keydown', e => { if (e.key === '+' || e.key === '=') zoom(.75); if (e.key === '-' || e.key === '_') zoom(1/.75); });
 $('lt').onclick = () => { const L = $('lights'); L.hidden = !L.hidden; $('lt').setAttribute('aria-expanded', String(!L.hidden)); };
 
 // look around by dragging; tap a painting to go to it
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), el = renderer.domElement; let down = null;
 function toFree(){ if (mode === 'free') return; mode = 'free'; playing = false; stepping = false; $('play').textContent = 'চালান'; yaw = Math.atan2(-dir.x, -dir.z); pitch = Math.asin(Math.max(-1, Math.min(1, dir.y))); }
 el.addEventListener('pointerdown', e => { down = {x: e.clientX, y: e.clientY, m: 0}; el.setPointerCapture(e.pointerId); });
-el.addEventListener('pointermove', e => { if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y; down.m += Math.abs(dx) + Math.abs(dy); down.x = e.clientX; down.y = e.clientY; if (down.m > 8 && mode !== 'intro'){ toFree(); yaw += dx*.005; pitch = Math.max(-1.1, Math.min(1.1, pitch + dy*.004)); } });
+el.addEventListener('pointermove', e => { if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y; down.m += Math.abs(dx) + Math.abs(dy); down.x = e.clientX; down.y = e.clientY; if (down.m > 8 && mode !== 'intro'){ toFree(); const zs = camera.fov/62; yaw += dx*.005*zs; pitch = Math.max(-1.1, Math.min(1.1, pitch + dy*.004*zs)); } });
 el.addEventListener('pointerup', e => { if (!down) return; const tap = down.m < 8; down = null; if (!tap || mode === 'intro') return; ndc.set(e.clientX/innerWidth*2 - 1, -(e.clientY/innerHeight)*2 + 1); ray.setFromCamera(ndc, camera); const hit = ray.intersectObjects(clickables)[0]; if (hit){ setPlay(false); stepping = true; goWork(hit.object.userData.work.i); return; }
   const fh = ray.intersectObjects([floor, afl])[0]; if (fh){ walkTo(fh.point); return; }
   if (e.clientX > innerWidth*.62) step(1); else if (e.clientX < innerWidth*.38) step(-1); });
@@ -405,6 +410,7 @@ function frame(){
   const ps = dust.geometry.attributes.position; for (let i = 1; i < ps.count*3; i += 3*7) ps.array[i] += Math.sin(elapsed*.4 + i)*.0016; ps.needsUpdate = true;
   for (const c of chands) c.userData.halo.quaternion.copy(camera.quaternion);
   for (const f of flames){ f.scale.y = 1 + Math.sin(elapsed*9 + f.userData.ph)*.12 + Math.sin(elapsed*23 + f.userData.ph)*.06; }
+  if (Math.abs(camera.fov - fovWant) > .05){ camera.fov += (fovWant - camera.fov)*Math.min(1, dt*4); camera.updateProjectionMatrix(); }
   camera.position.copy(pos); camera.lookAt(tmp.copy(pos).add(dir));
   renderer.render(scene, camera); requestAnimationFrame(frame);
 }
