@@ -23,7 +23,11 @@ canvas{display:block;touch-action:none}
 #intro small{display:block;margin-top:22px;font-size:13px;opacity:.6}
 #intro.out{opacity:0;pointer-events:none}
 #cap{position:fixed;left:16px;bottom:84px;max-width:min(400px,calc(100% - 32px));background:var(--panel);border-left:3px solid var(--acc);border-radius:4px 12px 12px 4px;padding:12px 16px;opacity:0;transform:translateY(10px);transition:opacity 1.2s,transform 1.2s;pointer-events:none}
-#cap.show{opacity:1;transform:none}
+#cap.show{opacity:.3;transform:none}
+@media(max-width:600px){#cap{bottom:136px}}
+/* Captions and buttons stay faint so the work is seen; a touch, mouse move or key brings them back fully. */
+#bar,#home{opacity:.3;transition:opacity .6s}
+body.awake #cap.show,body.awake #bar,body.awake #home,#bar:hover,#home:hover,#cap.show:hover{opacity:1}
 #cap .n{font-size:13px;color:var(--acc)}
 #cap h2{margin:2px 0;font:400 24px/1.2 "Tiro Bangla",serif}
 #cap p{margin:0;font-size:14px;opacity:.88}
@@ -298,7 +302,13 @@ function hang(i, d, pos, rotY, maxW, maxH){
 // ---------- tour ----------
 const EYE = 1.62, SPEED = .85, DWELL = 6.5;
 const cap = $('cap');
-function viewPoint(w){ const d = w.w > 2 ? 3.5 : w.w > 1.2 ? 2.9 : 2.3; const p = w.center.clone().addScaledVector(w.normal, d); p.y = EYE; return p; }
+// Stand where the whole work fills most of the screen: small works are seen closer, and on a narrow phone screen a wide work still fits.
+function viewDist(w){
+  const tv = Math.tan(THREE.MathUtils.degToRad(62)/2), th = tv*camera.aspect;
+  const d = Math.max((w.h/2)/(tv*.62), (w.w/2)/(th*.82));
+  return Math.max(1.1, Math.min(Math.abs(w.center.x) > 8 ? 7.5 : 4.2, d));
+}
+function viewPoint(w){ const p = w.center.clone().addScaledVector(w.normal, viewDist(w)); p.y = EYE; return p; }
 function makeSeg(from, fromDir, w, target){
   const to = target || viewPoint(w), pts = [from.clone()];
   const inAisle = p => Math.abs(p.x) > 4.3 && p.z > AZ + .9;
@@ -323,6 +333,7 @@ const spot = new THREE.SpotLight(0xfff0dc, 45, 14, .34, .6, 1.3); spot.position.
 const spotWant = new THREE.Vector3(0, 6, -3), spotAim = new THREE.Vector3(0, 2, -6);
 
 function goWork(n){
+  if (typeof resetZoom === 'function') resetZoom();
   idx = (n + works.length) % works.length; const w = works[idx];
   seg = makeSeg(pos, dir, w); mode = 'move'; cap.classList.remove('show');
   spotWant.copy(w.center).addScaledVector(w.normal, 2.2); spotWant.y = 5.4; spotAim.copy(w.center);
@@ -340,7 +351,7 @@ function walkTo(p){
   const t = new THREE.Vector3(Math.max(-(AX - 1.3), Math.min(AX - 1.3, p.x)), EYE, Math.min(5, p.z));
   if (t.z < AZ){ const r = Math.hypot(t.x, t.z - AZ), k = Math.min(1, (AR - 1.2)/r); t.x *= k; t.z = AZ + (t.z - AZ)*k; }
   const ax = Math.abs(t.x); if (ax > NX - .6 && ax < NX + .6) t.x = Math.sign(t.x)*(ax < NX ? NX - .6 : NX + .6); // keep clear of the columns
-  setPlay(false); stepping = true; cap.classList.remove('show');
+  setPlay(false); stepping = true; cap.classList.remove('show'); resetZoom();
   seg = makeSeg(pos, dir, null, t); mode = 'move';
 }
 // Mouse wheel / touchpad: walk forward or back along the path yourself.
@@ -348,6 +359,7 @@ let at = -1;
 el0.addEventListener('wheel', e => {
   e.preventDefault(); if (mode === 'intro' || !works.length) return;
   if (playing || stepping) setPlay(false);
+  resetZoom();
   const s = Math.sign(e.deltaY), m = Math.min(1.2, Math.abs(e.deltaY)*(e.deltaMode ? 30 : 1)*.005);
   if (!s) return;
   if (mode !== 'move' || !seg.w){ if (s < 0 && mode === 'dwell' && at < 0) return; goWork(idx < 0 ? 0 : idx + s); }
@@ -362,9 +374,12 @@ let floorKey = 'dark'; try { floorKey = localStorage.getItem('g3d-floor') || 'da
 $('fl').innerHTML = Object.entries(FLOORS).map(([k, f]) => `<option value="${k}">${f.name}</option>`).join(''); $('fl').value = FLOORS[floorKey] ? floorKey : 'dark'; setFloor($('fl').value);
 $('fl').onchange = e => { setFloor(e.target.value); try { localStorage.setItem('g3d-floor', e.target.value); } catch (er) {} };
 // Zoom: narrows the camera's view (like a lens), so a painting can be seen closer without walking into it.
-let fovWant = 62; const zoom = (k) => { fovWant = Math.max(14, Math.min(62, fovWant*k)); $('zo').disabled = fovWant >= 62; };
+let fovWant = 62; function resetZoom(){ fovWant = 62; $('zo').disabled = true; }
+const zoom = (k) => { fovWant = Math.max(14, Math.min(62, fovWant*k)); $('zo').disabled = fovWant >= 62; };
 $('zi').onclick = () => zoom(.75); $('zo').onclick = () => zoom(1/.75); $('zo').disabled = true;
 addEventListener('keydown', e => { if (e.key === '+' || e.key === '=') zoom(.75); if (e.key === '-' || e.key === '_') zoom(1/.75); });
+let awakeT; const wake = () => { document.body.classList.add('awake'); clearTimeout(awakeT); awakeT = setTimeout(() => { if ($('lights').hidden) document.body.classList.remove('awake'); }, 3500); };
+for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, wake, {passive: true});
 $('lt').onclick = () => { const L = $('lights'); L.hidden = !L.hidden; $('lt').setAttribute('aria-expanded', String(!L.hidden)); };
 
 // look around by dragging; tap a painting to go to it
@@ -400,7 +415,7 @@ function frame(){
   }
   if (mode === 'dwell' && playing){
     dwell += dt; const k = ease(Math.min(1, dwell/DWELL));
-    pos.copy(dwellStart).addScaledVector(works[idx].normal, -.4*k);
+    pos.copy(dwellStart).addScaledVector(works[idx].normal, -viewDist(works[idx])*.08*k);
     dir.lerp(want.copy(works[idx].center).sub(pos).normalize(), 1 - Math.exp(-dt*2.2)).normalize();
     if (dwell >= DWELL) goWork(idx + 1);
   } else if (mode === 'free'){
