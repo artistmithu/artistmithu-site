@@ -40,4 +40,5 @@ The artist chooses the works in the studio panel: in প্রদর্শনী
 Each such show gets `/shows/<slug>/3d/` (its first 17 works that have a photo; at least 3 needed) and a button on its show page; `/3d/` is the newest of them.
 To grow a show, tick more works and Publish again; for a new show, make a new show and tick ৩ডি.
 With no show ticked, `/3d/` falls back to up to 17 works chosen automatically (featured first, then newest; prints and self-portraits left out).
-Each work's size on the wall comes from its height and width in cm. Run `supabase/015_show_3d.sql` once in the SQL editor to get the ৩ডি tick box.
+Each work's size on the wall comes from its height and width in cm. Run `supabase/015_show_3d.sql` once in the SQL editor to get the ৩ডি tick box and the fields for the opening-screen text (শুরুর শিরোনাম / লেখা).
+Paintings are drawn unlit, so their colours stay as photographed. Visitors can set picture and room light (আলো), walk with the mouse wheel, and click the right or left side of the screen to step to the next or previous work.
