@@ -38,7 +38,8 @@ button:disabled{opacity:.4;cursor:default}
 #play{background:var(--acc);color:#24140e;border-color:var(--acc);min-width:96px}
 #prog{position:fixed;left:0;top:0;height:3px;background:var(--acc);width:0;transition:width 1s}
 #home{position:fixed;top:10px;left:12px;font-size:13px;color:var(--ink);text-decoration:none;background:var(--panel);padding:4px 12px;border-radius:12px;z-index:4}
-#lights{position:fixed;right:12px;bottom:72px;background:var(--panel);border-radius:12px;padding:12px 14px;display:grid;gap:8px;max-width:min(300px,calc(100% - 24px));font-size:14px;z-index:4}
+#lights{position:fixed;right:12px;bottom:72px;background:var(--panel);border-radius:12px;padding:12px 14px;display:grid;gap:8px;max-width:min(300px,calc(100% - 24px));max-height:calc(100vh - 150px);overflow:auto;font-size:14px;z-index:4}
+.wl{display:grid;gap:4px}.sw{display:flex;gap:6px;flex-wrap:wrap}.sw button{min-height:44px;padding:0 10px 0 6px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:400;border-radius:22px}.sw button i{width:24px;height:24px;border-radius:50%;border:1px solid rgba(255,255,255,.5);flex:none}.sw button[aria-checked="true"]{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
 #lights[hidden]{display:none}#lights label{display:grid;gap:2px}#lights input{width:100%;accent-color:var(--acc)}#lights select{font:inherit;min-height:36px;border-radius:8px;background:#2a1c15;color:var(--ink);border:1px solid rgba(255,255,255,.2)}#lights small{opacity:.75;font-size:13px}
 #cl{display:inline-block;margin-top:6px;font-size:14px;color:var(--acc)}
 </style>
@@ -48,8 +49,8 @@ button:disabled{opacity:.4;cursor:default}
 <a id="home" href="__BACK__">← __BACKTEXT__</a>
 <div id="intro"><div><h1>__TITLE__</h1><p>__SUB__</p><small id="load">গ্যালারি সাজানো হচ্ছে…</small></div></div>
 <div id="cap"><div class="n" id="cn"></div><h2 id="ct"></h2><p id="cp"></p><a id="cl" href="/works/">কাজটির পাতা দেখুন →</a></div>
-<div id="bar"><button id="prev">‹ আগের</button><button id="play">থামুন</button><button id="next">পরের ›</button><button id="zo" aria-label="ছোট করুন">－</button><button id="zi" aria-label="জুম করুন">＋ জুম</button><button id="lt" aria-expanded="false">আলো</button></div>
-<div id="lights" hidden><label>ছবির আলো <input id="lp" type="range" min="60" max="130" value="100"></label><label>ঘরের আলো <input id="lr" type="range" min="40" max="160" value="100"></label><label>মেঝে <select id="fl"></select></label><small>＋ জুম চেপে ছবি কাছ থেকে দেখুন, － চেপে আবার আগের মতো। ছবিতে ক্লিক করলে ধীরে ধীরে সেই ছবির কাছে যাবেন। মেঝেতে ক্লিক করে করে নিজের মতো হাঁটুন। মাউস স্ক্রলে সামনে-পিছনে যান। টেনে চারদিকে তাকান।</small></div>
+<div id="bar"><button id="prev">‹ আগের</button><button id="play">থামুন</button><button id="next">পরের ›</button><button id="zo" aria-label="ছোট করুন">－</button><button id="zi" aria-label="জুম করুন">＋ জুম</button><button id="lt" aria-expanded="false">আলো ও রং</button></div>
+<div id="lights" hidden><label>ছবির আলো <input id="lp" type="range" min="60" max="130" value="100"></label><label>ঘরের আলো <input id="lr" type="range" min="40" max="160" value="100"></label><div class="wl"><span>দেয়ালের রং</span><div id="wc" class="sw" role="radiogroup" aria-label="দেয়ালের রং"></div></div><div class="wl"><span>ফ্রেমের রং</span><div id="fc" class="sw" role="radiogroup" aria-label="ফ্রেমের রং"></div></div><label>মেঝে <select id="fl"></select></label><small>＋ জুম চেপে ছবি কাছ থেকে দেখুন, － চেপে আবার আগের মতো। ছবিতে ক্লিক করলে ধীরে ধীরে সেই ছবির কাছে যাবেন। মেঝেতে ক্লিক করে করে নিজের মতো হাঁটুন। মাউস স্ক্রলে সামনে-পিছনে যান। টেনে চারদিকে তাকান।</small></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -185,7 +186,8 @@ function setFloor(k){ const f = FLOORS[k] || FLOORS.dark, t = f.mk();
 
 // narthex (entrance hall) and doors
 const ent = rArch(2*AX, 16, 3.6, 3.3, .6); ent.position.set(0, 0, -.6); scene.add(ent);
-for (const side of [-1, 1]){ const nw = plane(6.6, 7, M.stone.clone()); nw.material.map = rep(stoneTex.clone(), 1.6, 1.7); nw.material.map.needsUpdate = true; nw.position.set(side*4, 3.5, 3.1); nw.rotation.y = -side*Math.PI/2; scene.add(nw); }
+const wallMats = [];
+for (const side of [-1, 1]){ const nw = plane(6.6, 7, M.stone.clone()); wallMats.push(nw.material); nw.material.map = rep(stoneTex.clone(), 1.6, 1.7); nw.material.map.needsUpdate = true; nw.position.set(side*4, 3.5, 3.1); nw.rotation.y = -side*Math.PI/2; scene.add(nw); }
 const nc = plane(8, 6.6, M.wood); nc.rotation.x = Math.PI/2; nc.position.set(0, 7, 3.1); scene.add(nc);
 const door = rArch(10, 8, 2.8, 2.6, .3); door.rotation.y = Math.PI; door.position.set(0, 0, 6.3); scene.add(door);
 const outside = plane(3.4, 6, M.sky); outside.position.set(0, 3, 6.6); outside.rotation.y = Math.PI; scene.add(outside);
@@ -282,21 +284,26 @@ function loadArt(url, mat){
 }
 function fitText(c, text, font, size, maxW){ let s = size; do { c.font = `${font.replace('$', s)}`; s -= 2; } while (c.measureText(text).width > maxW && s > 14); }
 function hang(i, d, pos, rotY, maxW, maxH){
-  const [w, h] = artSize(d, maxW, maxH), g = new THREE.Group(); g.position.copy(pos); g.position.y = Math.max(pos.y, 1.15 + h/2); g.rotation.y = rotY;
+  const [w, h] = artSize(d, maxW, maxH), g = new THREE.Group(); g.position.copy(pos); g.rotation.y = rotY;
+  // The brass label hangs 5 cm right of the frame, its bottom level with the frame's bottom edge, sized to the work. The work is hung so that it is
+  // centred at eye height (raised only as far as the label needs to clear the floor), and the camera stops level with them.
+  const ls = Math.min(1, Math.max(.45, Math.max(w, h)*.35/.44)), labH = .22*ls, fh = h/2 + .15;
+  g.position.y = Math.max(EYE, .5 + fh);
   const glow = plane(w*2.4, h*2.6, M.glow); glow.position.z = -.03; g.add(glow);
   const slip = box(w + .16, h + .16, .03, M.slip); g.add(slip);
   const fr = new THREE.Mesh(frameGeo(w + .1, h + .1, .1), M.frame); fr.position.z = -.01; g.add(fr);
   // The photo is shown unlit and without tone mapping, so its colours stay as photographed; only the light slider scales it.
   const mat = new THREE.MeshBasicMaterial({color: 0x1b1612, toneMapped: false});
   const pic = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); pic.position.z = .02; g.add(pic); loadArt(d.u, mat);
-  const lamp = box(Math.min(w*.55, .9), .06, .06, M.gold); lamp.position.set(0, h/2 + .22, .22); g.add(lamp); const arm = box(.03, .2, .03, M.gold); arm.position.set(0, h/2 + .15, .12); g.add(arm);
   const wash = plane(w*1.5, h*1.35, M.wash); wash.position.set(0, .08, -.02); g.add(wash);
   const size = d.h && d.w ? `${bn(d.h)} × ${bn(d.w)} সেমি` : '';
   const lab = new THREE.Mesh(new THREE.PlaneGeometry(.44, .22), S({metalness: .6, roughness: .4, map: cvs(440, 220, (c, W, H) => { c.fillStyle = '#c9a25a'; c.fillRect(0, 0, W, H); c.strokeStyle = '#7a5a26'; c.lineWidth = 6; c.strokeRect(6, 6, W - 12, H - 12); c.fillStyle = '#2a1a0e'; fitText(c, d.t, '600 $px "Hind Siliguri"', 40, W - 44); c.fillText(d.t, 22, 78); fitText(c, d.m || '', '$px "Hind Siliguri"', 26, W - 44); c.fillText(d.m || '', 22, 126); c.font = '26px "Hind Siliguri"'; c.fillText([size, d.y ? bn(d.y) : ''].filter(Boolean).join(' · '), 22, 170); })}));
-  lab.position.set(w/2 + .42, -h/2 + .12, .02); g.add(lab);
+  lab.scale.setScalar(ls); lab.position.set(w/2 + .2 + .22*ls, -fh + labH/2, .02); g.add(lab);
   scene.add(g);
   const work = {i, g, pic, w, h, normal: new THREE.Vector3(Math.sin(rotY), 0, Math.cos(rotY)), title: d.t, sub: [d.m, size, d.y ? bn(d.y) : ''].filter(Boolean).join(' · '), href: d.s ? `/works/${d.s}/` : '', center: new THREE.Vector3()};
   pic.getWorldPosition(work.center); pic.userData.work = work; works.push(work); clickables.push(pic);
+  // Where the camera looks at a stop: level, at the middle of the work and its label, so the work is seen square, not from below.
+  work.look = work.center.clone(); work.bh = 2*fh;
 }
 
 // ---------- tour ----------
@@ -305,10 +312,10 @@ const cap = $('cap');
 // Stand where the whole work fills most of the screen: small works are seen closer, and on a narrow phone screen a wide work still fits.
 function viewDist(w){
   const tv = Math.tan(THREE.MathUtils.degToRad(62)/2), th = tv*camera.aspect;
-  const d = Math.max((w.h/2)/(tv*.62), (w.w/2)/(th*.82));
+  const d = Math.max((w.bh/2)/(tv*.62), (w.w/2)/(th*.82));
   return Math.max(1.1, Math.min(Math.abs(w.center.x) > 8 ? 7.5 : 4.2, d));
 }
-function viewPoint(w){ const p = w.center.clone().addScaledVector(w.normal, viewDist(w)); p.y = EYE; return p; }
+function viewPoint(w){ const p = w.look.clone().addScaledVector(w.normal, viewDist(w)); return p; }
 function makeSeg(from, fromDir, w, target){
   const to = target || viewPoint(w), pts = [from.clone()];
   const inAisle = p => Math.abs(p.x) > 4.3 && p.z > AZ + .9;
@@ -370,6 +377,38 @@ function applyLights(){ for (const w of works) if (w.pic.material.userData.ready
 $('lp').value = Math.round(picLight*100); $('lr').value = Math.round(roomLight*100); renderer.toneMappingExposure = roomLight;
 $('lp').oninput = e => { picLight = e.target.value/100; applyLights(); };
 $('lr').oninput = e => { roomLight = e.target.value/100; applyLights(); };
+// Wall colour: the viewer picks one and every wall in the hall changes at once. The walls keep their stone and plaster
+// texture; each choice tints it towards the colour shown on the button ('stone' is the hall as it was).
+const WALLS = {
+  stone: {name: 'পাথর', css: ''},
+  offwhite: {name: 'অফ-হোয়াইট', css: '#ebe4d7'},
+  ash: {name: 'গাঢ় ছাই', css: '#5b5a59'},
+  blue: {name: 'নীল', css: '#42597c'},
+  red: {name: 'লালচে', css: '#7c3c30'},
+};
+const STONE = new THREE.Color('#79705f'), STUCCO = new THREE.Color('#b6a78e');
+const tint = (m, base, css) => { if (!css){ m.color.setRGB(1, 1, 1); return; } const t = new THREE.Color(css); m.color.setRGB(t.r/base.r, t.g/base.g, t.b/base.b); };
+function setWall(k){ const c = WALLS[k] || WALLS.stone; for (const m of [M.stone, ...wallMats]) tint(m, STONE, c.css); for (const m of [M.stucco, amat]) tint(m, STUCCO, c.css);
+  for (const b of $('wc').children || []) b.setAttribute('aria-checked', String(b.dataset.k === k)); try { localStorage.setItem('g3d-wall', k); } catch (e) {} }
+const sw = (o) => Object.entries(o).map(([k, c]) => `<button type="button" role="radio" data-k="${k}" aria-checked="false"><i style="background:${c.css || 'linear-gradient(135deg,#8a7d68,#5a5144)'}"></i>${c.name}</button>`).join('');
+$('wc').innerHTML = sw(WALLS);
+$('wc').onclick = e => { const b = e.target.closest && e.target.closest('button'); if (b) setWall(b.dataset.k); };
+{ let wk = 'stone'; try { wk = localStorage.getItem('g3d-wall') || 'stone'; } catch (e) {} setWall(WALLS[wk] ? wk : 'stone'); }
+// Frame colour: the viewer picks one and every frame in the hall changes at once.
+const FRAMES = {
+  gold: {name: 'সোনালি', c: 0xb88a3c, metal: .8, rough: .38, css: '#b88a3c'},
+  white: {name: 'সাদা', c: 0xf1ede6, metal: 0, rough: .55, css: '#f1ede6'},
+  ash: {name: 'ছাই', c: 0x8b8a87, metal: 0, rough: .55, css: '#8b8a87'},
+  lightwood: {name: 'হালকা কাঠ', c: 0xc49a6c, metal: 0, rough: .6, css: '#c49a6c'},
+  brown: {name: 'বাদামি', c: 0x7a4e2d, metal: 0, rough: .55, css: '#7a4e2d'},
+  darkwood: {name: 'গাঢ় কাঠ', c: 0x3f2616, metal: 0, rough: .5, css: '#3f2616'},
+  black: {name: 'কালো', c: 0x1a1a1a, metal: .1, rough: .45, css: '#1a1a1a'},
+};
+function setFrame(k){ const c = FRAMES[k] || FRAMES.gold; M.frame.color.setHex(c.c); M.frame.metalness = c.metal; M.frame.roughness = c.rough; M.frame.needsUpdate = true;
+  for (const b of $('fc').children || []) b.setAttribute('aria-checked', String(b.dataset.k === k)); try { localStorage.setItem('g3d-frame', k); } catch (e) {} }
+$('fc').innerHTML = sw(FRAMES);
+$('fc').onclick = e => { const b = e.target.closest && e.target.closest('button'); if (b) setFrame(b.dataset.k); };
+{ let fk = 'gold'; try { fk = localStorage.getItem('g3d-frame') || 'gold'; } catch (e) {} setFrame(FRAMES[fk] ? fk : 'gold'); }
 let floorKey = 'dark'; try { floorKey = localStorage.getItem('g3d-floor') || 'dark'; } catch (e) {}
 $('fl').innerHTML = Object.entries(FLOORS).map(([k, f]) => `<option value="${k}">${f.name}</option>`).join(''); $('fl').value = FLOORS[floorKey] ? floorKey : 'dark'; setFloor($('fl').value);
 $('fl').onchange = e => { setFloor(e.target.value); try { localStorage.setItem('g3d-floor', e.target.value); } catch (er) {} };
@@ -401,9 +440,9 @@ function frame(){
     const e = ease(seg.t);
     seg.curve.getPointAt(e, pos);
     const ahead = seg.curve.getPointAt(Math.min(1, e + .06), tmp).sub(pos).setY(0); if (ahead.lengthSq() < 1e-4) ahead.copy(seg.fromDir); ahead.normalize();
-    const toP = seg.w ? seg.w.center.clone().sub(pos).normalize() : ahead;
+    const toP = seg.w ? seg.w.look.clone().sub(pos).normalize() : ahead;
     const wf = 1 - sm(0, .28, e), wt = sm(.5, 1, e), wa = Math.max(0, 1 - wf - wt);
-    if (seg.w && seg.len < 14) want.copy(seg.look0).lerp(seg.w.center, sm(.08, .85, e)).sub(pos).normalize();
+    if (seg.w && seg.len < 14) want.copy(seg.look0).lerp(seg.w.look, sm(.08, .85, e)).sub(pos).normalize();
     else want.copy(seg.fromDir).multiplyScalar(wf).addScaledVector(ahead, wa).addScaledVector(toP, wt).normalize();
     dir.lerp(want, 1 - Math.exp(-dt*2.2)).normalize();
     if (seg.t >= 1){
@@ -411,12 +450,12 @@ function frame(){
       else { stepping = false; mode = 'look'; toFree(); }
     }
   } else if (mode === 'dwell'){
-    if (!playing){ dir.lerp(want.copy(works[idx].center).sub(pos).normalize(), 1 - Math.exp(-dt*2.2)).normalize(); }
+    if (!playing){ dir.lerp(want.copy(works[idx].look).sub(pos).normalize(), 1 - Math.exp(-dt*2.2)).normalize(); }
   }
   if (mode === 'dwell' && playing){
     dwell += dt; const k = ease(Math.min(1, dwell/DWELL));
     pos.copy(dwellStart).addScaledVector(works[idx].normal, -viewDist(works[idx])*.08*k);
-    dir.lerp(want.copy(works[idx].center).sub(pos).normalize(), 1 - Math.exp(-dt*2.2)).normalize();
+    dir.lerp(want.copy(works[idx].look).sub(pos).normalize(), 1 - Math.exp(-dt*2.2)).normalize();
     if (dwell >= DWELL) goWork(idx + 1);
   } else if (mode === 'free'){
     dir.set(-Math.sin(yaw)*Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw)*Math.cos(pitch));
