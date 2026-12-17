@@ -106,6 +106,13 @@ const glassTex = cvs(128, 256, (g, w, h) => { const r = rnd(95), cols = ['#1d3a8
 const glowTex = cvs(256, 256, (g, w, h) => { const gr = g.createRadialGradient(w/2, h*.42, 8, w/2, h/2, w/2); gr.addColorStop(0, 'rgba(255,214,150,.55)'); gr.addColorStop(1, 'rgba(255,214,150,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
 const shaftTex = cvs(64, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(190,210,255,.9)'); gr.addColorStop(1, 'rgba(190,210,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'destination-in'; const gx = g.createLinearGradient(0, 0, w, 0); gx.addColorStop(0, 'rgba(0,0,0,0)'); gx.addColorStop(.5, 'rgba(0,0,0,1)'); gx.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gx; g.fillRect(0, 0, w, h); });
 
+// wood grain: long wavy lines on a base colour (pine is light and knotty, the door oak is deep brown)
+function woodTex(seed, base, dark, light, knots){ return cvs(512, 512, (g, w, h) => { const r = rnd(seed); g.fillStyle = base; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 70; i++){ const y0 = r()*h, a = 2 + r()*6, f = 40 + r()*120, ph = r()*7; g.strokeStyle = r() < .6 ? dark : light; g.globalAlpha = .15 + r()*.35; g.lineWidth = .6 + r()*2.4; g.beginPath(); for (let x = 0; x <= w; x += 8) g.lineTo(x, y0 + Math.sin(x/f + ph)*a); g.stroke(); }
+  g.globalAlpha = 1; for (let k = 0; k < knots; k++){ const x = r()*w, y = r()*h, R = 6 + r()*10, gr = g.createRadialGradient(x, y, 0, x, y, R*2); gr.addColorStop(0, dark); gr.addColorStop(.4, 'rgba(90,50,20,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, R*2.4, R, 0, 0, 7); g.fill(); } }); }
+const pineTex = rep(woodTex(31, '#d9b27a', '#8a5a2b', '#f0d3a2', 6), 2, 2);
+const deepWoodTex = rep(woodTex(37, '#3f2616', '#1c0f07', '#6b4428', 0), 2, 2);
+const lightWoodTex = rep(woodTex(43, '#c49a6c', '#7d5634', '#e2c49c', 2), 2, 2);
 const S = (o) => new THREE.MeshStandardMaterial(o);
 const add = {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending};
 const M = {
@@ -186,6 +193,23 @@ function setFloor(k){ const f = FLOORS[k] || FLOORS.dark, t = f.mk();
 
 // narthex (entrance hall) and doors
 const ent = rArch(2*AX, 16, 3.6, 3.3, .6); ent.position.set(0, 0, -.6); scene.add(ent);
+// Two deep-wood door leaves fill the entrance arch; they open inwards, slowly, as the visitor is taken in.
+const doorMat = S({map: rep(woodTex(53, '#4a2c18', '#22130a', '#6e4527', 0), .6, .6), roughness: .7});
+const doors = [];
+for (const side of [-1, 1]){
+  const sh = new THREE.Shape(), R = 1.8, S0 = 3.3; // local x runs from the hinge (0, at the arch's side) to the middle (-side*R); the top follows the arch's round head
+  sh.moveTo(0, 0); sh.lineTo(-side*R, 0);
+  for (let i = 0; i <= 24; i++){ const x = -side*R*(1 - i/24), X = side*R + x; sh.lineTo(x, S0 + Math.sqrt(Math.max(0, R*R - X*X)) - .02); }
+  sh.closePath();
+  const leaf = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, {depth: .1, bevelEnabled: false}), doorMat);
+  const hinge = new THREE.Group(); hinge.position.set(side*R, 0, -.35); hinge.add(leaf); leaf.position.z = -.05;
+  // raised panels, iron studs and a ring handle on the outer face
+  for (const [py, ph] of [[.35, 1.25], [1.85, 1.25]]){ const pn = box(1.1, ph, .04, doorMat); pn.position.set(-side*.9, py + ph/2, .07); hinge.add(pn); }
+  for (let i = 0; i < 4; i++) for (const y of [.25, 1.72, 3.2]){ const st = new THREE.Mesh(new THREE.SphereGeometry(.03, 8, 6), M.bronze); st.position.set(-side*(.3 + i*.4), y, .07); hinge.add(st); }
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(.1, .015, 8, 20), M.bronze); ring.position.set(-side*1.62, 1.6, .1); hinge.add(ring);
+  scene.add(hinge); doors.push({hinge, side});
+}
+let doorT = 0, doorOpening = false;
 const wallMats = [];
 for (const side of [-1, 1]){ const nw = plane(6.6, 7, M.stone.clone()); wallMats.push(nw.material); nw.material.map = rep(stoneTex.clone(), 1.6, 1.7); nw.material.map.needsUpdate = true; nw.position.set(side*4, 3.5, 3.1); nw.rotation.y = -side*Math.PI/2; scene.add(nw); }
 const nc = plane(8, 6.6, M.wood); nc.rotation.x = Math.PI/2; nc.position.set(0, 7, 3.1); scene.add(nc);
@@ -267,11 +291,11 @@ const WORKS = __WORKS__;
 let picLight = 1, roomLight = 1;
 try { picLight = +localStorage.getItem('g3d-pic') || 1; roomLight = +localStorage.getItem('g3d-room') || 1; } catch (e) {}
 const works = [], clickables = [];
-function frameGeo(w, h, t){ const sh = new THREE.Shape(); sh.moveTo(-w/2 - t, -h/2 - t); sh.lineTo(w/2 + t, -h/2 - t); sh.lineTo(w/2 + t, h/2 + t); sh.lineTo(-w/2 - t, h/2 + t); sh.closePath(); const ho = new THREE.Path(); ho.moveTo(-w/2, -h/2); ho.lineTo(-w/2, h/2); ho.lineTo(w/2, h/2); ho.lineTo(w/2, -h/2); ho.closePath(); sh.holes.push(ho); return new THREE.ExtrudeGeometry(sh, {depth: .05, bevelEnabled: true, bevelSize: .025, bevelThickness: .03, bevelSegments: 3}); }
+function frameGeo(w, h, t){ const sh = new THREE.Shape(); sh.moveTo(-w/2 - t, -h/2 - t); sh.lineTo(w/2 + t, -h/2 - t); sh.lineTo(w/2 + t, h/2 + t); sh.lineTo(-w/2 - t, h/2 + t); sh.closePath(); const ho = new THREE.Path(); ho.moveTo(-w/2, -h/2); ho.lineTo(-w/2, h/2); ho.lineTo(w/2, h/2); ho.lineTo(w/2, -h/2); ho.closePath(); sh.holes.push(ho); return new THREE.ExtrudeGeometry(sh, {depth: .05, bevelEnabled: true, bevelSize: Math.min(.025, t*.25), bevelThickness: .03, bevelSegments: 3}); }
 // Shape from the photo, scale from the real size in cm (small works are shown at least 60 cm so they read in the hall).
 function artSize(d, maxW, maxH){
   const a = d.a || (d.w && d.h ? d.w/d.h : 1.33);
-  const L = Math.max(.6, d.w && d.h ? Math.max(d.w, d.h)/100 : 1.3);
+  const L = Math.max(.85, d.w && d.h ? Math.max(d.w, d.h)/100 : 1.3);
   let w = a >= 1 ? L : L*a, h = a >= 1 ? L/a : L;
   const k = Math.min(1, maxW/w, maxH/h); return [w*k, h*k];
 }
@@ -287,18 +311,20 @@ function hang(i, d, pos, rotY, maxW, maxH){
   const [w, h] = artSize(d, maxW, maxH), g = new THREE.Group(); g.position.copy(pos); g.rotation.y = rotY;
   // The brass label hangs 5 cm right of the frame, its bottom level with the frame's bottom edge, sized to the work. The work is hung so that it is
   // centred at eye height (raised only as far as the label needs to clear the floor), and the camera stops level with them.
-  const ls = Math.min(1, Math.max(.45, Math.max(w, h)*.35/.44)), labH = .22*ls, fh = h/2 + .15;
+  // Frame and mat scale with the work: thin on small works (from 3.5 cm), up to 10 cm on large ones.
+  const ft = Math.min(.1, Math.max(.035, Math.max(w, h)*.045)), ms = ft*.6;
+  const ls = Math.min(1, Math.max(.45, Math.max(w, h)*.35/.44)), labH = .22*ls, fh = h/2 + ms + ft;
   g.position.y = Math.max(EYE, .5 + fh);
   const glow = plane(w*2.4, h*2.6, M.glow); glow.position.z = -.03; g.add(glow);
-  const slip = box(w + .16, h + .16, .03, M.slip); g.add(slip);
-  const fr = new THREE.Mesh(frameGeo(w + .1, h + .1, .1), M.frame); fr.position.z = -.01; g.add(fr);
+  const slip = box(w + 2*ms + .02, h + 2*ms + .02, .03, M.slip); g.add(slip);
+  const fr = new THREE.Mesh(frameGeo(w + 2*ms, h + 2*ms, ft), M.frame); fr.position.z = -.01; g.add(fr);
   // The photo is shown unlit and without tone mapping, so its colours stay as photographed; only the light slider scales it.
   const mat = new THREE.MeshBasicMaterial({color: 0x1b1612, toneMapped: false});
   const pic = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); pic.position.z = .02; g.add(pic); loadArt(d.u, mat);
   const wash = plane(w*1.5, h*1.35, M.wash); wash.position.set(0, .08, -.02); g.add(wash);
   const size = d.h && d.w ? `${bn(d.h)} × ${bn(d.w)} সেমি` : '';
   const lab = new THREE.Mesh(new THREE.PlaneGeometry(.44, .22), S({metalness: .6, roughness: .4, map: cvs(440, 220, (c, W, H) => { c.fillStyle = '#c9a25a'; c.fillRect(0, 0, W, H); c.strokeStyle = '#7a5a26'; c.lineWidth = 6; c.strokeRect(6, 6, W - 12, H - 12); c.fillStyle = '#2a1a0e'; fitText(c, d.t, '600 $px "Hind Siliguri"', 40, W - 44); c.fillText(d.t, 22, 78); fitText(c, d.m || '', '$px "Hind Siliguri"', 26, W - 44); c.fillText(d.m || '', 22, 126); c.font = '26px "Hind Siliguri"'; c.fillText([size, d.y ? bn(d.y) : ''].filter(Boolean).join(' · '), 22, 170); })}));
-  lab.scale.setScalar(ls); lab.position.set(w/2 + .2 + .22*ls, -fh + labH/2, .02); g.add(lab);
+  lab.scale.setScalar(ls); lab.position.set(w/2 + ms + ft + .05 + .22*ls, -fh + labH/2, .02); g.add(lab);
   scene.add(g);
   const work = {i, g, pic, w, h, normal: new THREE.Vector3(Math.sin(rotY), 0, Math.cos(rotY)), title: d.t, sub: [d.m, size, d.y ? bn(d.y) : ''].filter(Boolean).join(' · '), href: d.s ? `/works/${d.s}/` : '', center: new THREE.Vector3()};
   pic.getWorldPosition(work.center); pic.userData.work = work; works.push(work); clickables.push(pic);
@@ -399,12 +425,13 @@ const FRAMES = {
   gold: {name: 'সোনালি', c: 0xb88a3c, metal: .8, rough: .38, css: '#b88a3c'},
   white: {name: 'সাদা', c: 0xf1ede6, metal: 0, rough: .55, css: '#f1ede6'},
   ash: {name: 'ছাই', c: 0x8b8a87, metal: 0, rough: .55, css: '#8b8a87'},
-  lightwood: {name: 'হালকা কাঠ', c: 0xc49a6c, metal: 0, rough: .6, css: '#c49a6c'},
+  pine: {name: 'পাইন কাঠ', c: 0xffffff, metal: 0, rough: .6, css: 'linear-gradient(135deg,#e6c08a,#b98a52 50%,#e6c08a)', map: pineTex},
+  lightwood: {name: 'হালকা কাঠ', c: 0xffffff, metal: 0, rough: .6, css: '#c49a6c', map: lightWoodTex},
   brown: {name: 'বাদামি', c: 0x7a4e2d, metal: 0, rough: .55, css: '#7a4e2d'},
-  darkwood: {name: 'গাঢ় কাঠ', c: 0x3f2616, metal: 0, rough: .5, css: '#3f2616'},
+  darkwood: {name: 'গাঢ় কাঠ', c: 0xffffff, metal: 0, rough: .5, css: '#3f2616', map: deepWoodTex},
   black: {name: 'কালো', c: 0x1a1a1a, metal: .1, rough: .45, css: '#1a1a1a'},
 };
-function setFrame(k){ const c = FRAMES[k] || FRAMES.gold; M.frame.color.setHex(c.c); M.frame.metalness = c.metal; M.frame.roughness = c.rough; M.frame.needsUpdate = true;
+function setFrame(k){ const c = FRAMES[k] || FRAMES.gold; M.frame.color.setHex(c.c); M.frame.map = c.map || null; M.frame.metalness = c.metal; M.frame.roughness = c.rough; M.frame.needsUpdate = true;
   for (const b of $('fc').children || []) b.setAttribute('aria-checked', String(b.dataset.k === k)); try { localStorage.setItem('g3d-frame', k); } catch (e) {} }
 $('fc').innerHTML = sw(FRAMES);
 $('fc').onclick = e => { const b = e.target.closest && e.target.closest('button'); if (b) setFrame(b.dataset.k); };
@@ -463,6 +490,7 @@ function frame(){
   spot.position.lerp(spotWant, Math.min(1, dt*1.2)); spot.target.position.lerp(spotAim, Math.min(1, dt*1.5));
   const ps = dust.geometry.attributes.position; for (let i = 1; i < ps.count*3; i += 3*7) ps.array[i] += Math.sin(elapsed*.4 + i)*.0016; ps.needsUpdate = true;
   for (const c of chands) c.userData.halo.quaternion.copy(camera.quaternion);
+  if (doorOpening && doorT < 1){ doorT = Math.min(1, doorT + dt/3.2); for (const d of doors) d.hinge.rotation.y = -d.side*ease(doorT)*1.75; }
   for (const f of flames){ f.scale.y = 1 + Math.sin(elapsed*9 + f.userData.ph)*.12 + Math.sin(elapsed*23 + f.userData.ph)*.06; }
   if (Math.abs(camera.fov - fovWant) > .05){ camera.fov += (fovWant - camera.fov)*Math.min(1, dt*4); camera.updateProjectionMatrix(); }
   camera.position.copy(pos); camera.lookAt(tmp.copy(pos).add(dir));
@@ -487,7 +515,7 @@ const fontReady = document.fonts ? Promise.race([Promise.all([document.fonts.loa
 fontReady.then(() => {
   build(); frame();
   $('load').textContent = 'ধীরে ধীরে ভেতরে নিয়ে যাচ্ছি। ছবিতে বা মেঝেতে ক্লিক করে নিজের মতোও ঘুরতে পারেন।';
-  setTimeout(() => { $('intro').classList.add('out'); setTimeout(() => { if (mode === 'intro') goWork(0); }, 1800); }, 2600);
+  setTimeout(() => { $('intro').classList.add('out'); setTimeout(() => { doorOpening = true; }, 1000); setTimeout(() => { if (mode === 'intro') goWork(0); }, 3200); }, 2600);
   globalThis.__api = {works, get mode(){ return mode; }, get seg(){ return seg; }, pos, dir, goWork, scene, get idx(){ return idx; }};
 });
 }
